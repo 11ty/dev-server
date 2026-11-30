@@ -5,7 +5,7 @@ import { fileURLToPath } from "node:url";
 import { createRequire } from "node:module";
 
 import mime from "mime";
-import parseRange from "range-parser";
+import { parse as parseRange, combineRanges } from "range-parser";
 import { TemplatePath } from "@11ty/eleventy-utils";
 import { escapeText } from "entities/escape";
 import { createDebug } from "obug";
@@ -610,9 +610,8 @@ export default class StaticFiles {
               let contentType = this.getFileContentType(match.filepath, res);
               let len = stat.size;
 
-              const ranges = parseRange(len, req.headers.range, {
-                combine: true
-              })
+              const { code, ranges: parsedRanges } = parseRange(len, req.headers.range);
+              const ranges = combineRanges(parsedRanges);
 
               // Tell clients that they can send ranges.
               res.setHeader('Accept-Ranges', 'bytes');
@@ -622,12 +621,12 @@ export default class StaticFiles {
               }
 
               // unsatisfiable
-              if (ranges === -1) {
+              if (parsedRanges.length === 0 && (code & 2)) {
                 // 416 Requested Range Not Satisfiable
                 res.statusCode = 416;
                 res.setHeader('Content-Range', this.#contentRange('bytes', len))
                 return res.end();
-              } else if (ranges !== -2 && ranges.length === 1) {
+              } else if (!(code & 1) && ranges.length === 1) {
               // valid (syntactically invalid/multiple ranges are treated as a regular response)
                 // Content-Range
                 res.statusCode = 206;

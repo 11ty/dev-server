@@ -363,7 +363,7 @@ test("Content-Range request invalid", async () => {
   await server.close();
 });
 
-test("Content-Range request invalid reversed", async () => {
+test("Content-Range request invalid reversed is handled as full", async () => {
   let server = new DevServer(
     "test-server",
     "./test/stubs/",
@@ -371,6 +371,19 @@ test("Content-Range request invalid reversed", async () => {
   );
   server.serve(0);
   const options = { headers: { Range: "bytes=100-0" } };
+  let headers = await fetchHeadersForRequest(server, `/index.html`, options);
+  assert.equal("content-range" in headers, false);
+  await server.close();
+})
+
+test("Content-Range request unsatisfiable", async () => {
+  let server = new DevServer(
+    "test-server",
+    "./test/stubs/",
+    getOptions()
+  );
+  server.serve(0);
+  const options = { headers: { Range: "bytes=999999-" } };
   await assert.rejects(() => fetchHeadersForRequest(server, `/index.html`, options), {
     message: 'Invalid status code 416'
   })
