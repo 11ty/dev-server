@@ -430,6 +430,14 @@ export class ReloadClient {
     return state;
   }
 
+  // Idiomorph matches nothing past an unmatched ancestor of the focused element, so later siblings kept in the source would be dropped; a focused text control stays, since the morph leaves it alone.
+  static releaseFocus(doc = document) {
+    let element = /** @type {HTMLElement | null} */ (doc.activeElement);
+    if(element && element !== doc.body && !element.matches(":is(input,textarea,select)")) {
+      element.blur();
+    }
+  }
+
   static isFocusLost(doc = document) {
     return !doc.activeElement || doc.activeElement === doc.body;
   }
@@ -539,6 +547,7 @@ export class ReloadClient {
           morphed = true;
 
           let focusState = ReloadClient.captureFocus();
+          ReloadClient.releaseFocus();
 
           // Morphing from a parsed `<html>` (not a string) keeps its attributes in sync and allows an omitted `</html>`
           let { documentElement } = new DOMParser().parseFromString(content, "text/html");

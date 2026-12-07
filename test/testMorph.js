@@ -241,6 +241,19 @@ test("Three-way: doesn’t re-add nodes a page script removed", async () => {
   assert.equal(doc.querySelector("p").textContent, "After");
 });
 
+test("Three-way: keeps the siblings after a focused element whose parent was replaced", async () => {
+  let source = `<!doctype html><body><main><h1 id="one">One</h1><div><p id="note">Body</p></div></main></body>`;
+  let doc = load(source);
+  // e.g. an edit button a page script added to the heading
+  let button = doc.createElement("button");
+  doc.querySelector("h1").append(button);
+  button.focus();
+  await morph(`<!doctype html><body><main><h1 id="two">Two</h1><div><p id="note">Body</p></div></main></body>`, source);
+
+  assert.equal(doc.querySelector("h1").id, "two");
+  assert.equal(doc.querySelector("main > div > p")?.textContent, "Body");
+});
+
 test("Three-way: keeps text a page script changed unless the source changed it too", async () => {
   let html = (time, label) => `<!doctype html><body><time>${time}</time><p>${label}</p></body>`;
   let { doc } = await update(
