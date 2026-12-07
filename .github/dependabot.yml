@@ -17,6 +17,10 @@ updates:
     allow:
       - dependency-type: "production"
     assignees: [zachleat]
+    groups:
+      npm:
+        patterns: ["*"]
+        update-types: ["minor", "patch"]
 
   - package-ecosystem: github-actions
     directories: [".github/workflows/**"]
@@ -25,3 +29,6 @@ updates:
     cooldown:
       default-days: 7
     assignees: [zachleat]
+    groups:
+      github-actions:
+        patterns: ["*"]
