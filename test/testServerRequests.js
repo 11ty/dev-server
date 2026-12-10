@@ -553,4 +553,82 @@ test("Live reload buildId is unique per server instance", async () => {
   assert.notEqual(first.buildId, second.buildId);
 });
 
-// TODO setup websocket server *without* web server
+for(let serverThread of [true, false]) {
+  test(`liveReload include limits the client to matching pages (serverThread: ${serverThread})`, async () => {
+    let server = new DevServer("test-server", "./test/stubs/", getOptions({
+      serverThread,
+      liveReload: { include: ["/route1/*", "/sample"] },
+    }));
+    server.serve(0);
+
+    assert.ok((await makeRequestTo(server, "/route1/")).includes("<script "));
+    assert.ok((await makeRequestTo(server, "/sample")).includes("<script "));
+    assert.ok(!(await makeRequestTo(server, "/route2.html")).includes("<script "));
+
+    await server.close();
+  });
+
+  test(`liveReload exclude skips matching pages (serverThread: ${serverThread})`, async () => {
+    let server = new DevServer("test-server", "./test/stubs/", getOptions({
+      serverThread,
+      liveReload: { exclude: ["/sample"] },
+    }));
+    server.serve(0);
+
+    assert.ok(!(await makeRequestTo(server, "/sample")).includes("<script "));
+    assert.ok((await makeRequestTo(server, "/route2.html")).includes("<script "));
+
+    await server.close();
+  });
+
+  test(`liveReload exclude wins over include (serverThread: ${serverThread})`, async () => {
+    let server = new DevServer("test-server", "./test/stubs/", getOptions({
+      serverThread,
+      liveReload: { include: ["/route1/*"], exclude: ["/route1/custom-index.html"] },
+    }));
+    server.serve(0);
+
+    assert.ok((await makeRequestTo(server, "/route1/")).includes("<script "));
+    assert.ok(!(await makeRequestTo(server, "/route1/custom-index.html")).includes("<script "));
+
+    await server.close();
+  });
+
+  test(`liveReload: true injects on every page (serverThread: ${serverThread})`, async () => {
+    let server = new DevServer("test-server", "./test/stubs/", getOptions({
+      serverThread,
+      liveReload: true,
+    }));
+    server.serve(0);
+
+    assert.ok((await makeRequestTo(server, "/route1/")).includes("<script "));
+    assert.ok((await makeRequestTo(server, "/sample")).includes("<script "));
+
+    await server.close();
+  });
+
+  test(`liveReload: false skips the client (serverThread: ${serverThread})`, async () => {
+    let server = new DevServer("test-server", "./test/stubs/", getOptions({
+      serverThread,
+      liveReload: false,
+    }));
+    server.serve(0);
+
+    assert.ok(!(await makeRequestTo(server, "/sample")).includes("<script "));
+
+    await server.close();
+  });
+}
+
+test("liveReload patterns are relative to pathPrefix", async () => {
+  let server = new DevServer("test-server", "./test/stubs/", getOptions({
+    pathPrefix: "/pfx/",
+    liveReload: { include: ["/sample", "/route2.html"], exclude: ["/route2.html"] },
+  }));
+  server.serve(0);
+
+  assert.ok((await makeRequestTo(server, "/pfx/sample")).includes("<script "));
+  assert.ok(!(await makeRequestTo(server, "/pfx/route2.html")).includes("<script "));
+
+  await server.close();
+});

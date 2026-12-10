@@ -129,7 +129,7 @@ class ServerThread {
       // check to see if this is a client fetch and not a navigation
       let isXHR = req.headers["sec-fetch-mode"] && req.headers["sec-fetch-mode"] != "navigate";
 
-      if(this.#options.liveReload !== false && !isXHR) {
+      if(!isXHR && this.#staticFiles.isLiveReloadEnabled(req.url)) {
         if(this.#options.domDiff && res.statusCode === 200) {
           this.#baselines.set(new URL(req.url, "http://localhost/").pathname, content);
         }

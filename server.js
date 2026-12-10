@@ -58,8 +58,8 @@ const debug = createDebug("Eleventy:DevServer");
 const DEFAULT_OPTIONS = {
   /** Port to listen on, incremented if in use. */
   port: /** @type {number | string} */ (8080),
-  /** Enable live reload. */
-  liveReload: true,
+  /** Enable live reload, or limit it with URL patterns (e.g. `/blog/*`) in `include` and `exclude`. */
+  liveReload: /** @type {boolean | { include?: string[], exclude?: string[] }} */ (true),
   /** Address to listen on, e.g. `0.0.0.0` for network access. */
   host: "127.0.0.1",
   /** List network addresses (other than localhost), defaults to on when `host` allows network access. */
@@ -541,7 +541,7 @@ export default class DevServer {
       // check to see if this is a client fetch and not a navigation
       let isXHR = req.headers["sec-fetch-mode"] && req.headers["sec-fetch-mode"] != "navigate";
 
-      if(this.options.liveReload !== false && !isXHR) {
+      if(!isXHR && this.#staticFiles.isLiveReloadEnabled(req.url)) {
         if(this.options.domDiff && res.statusCode === 200) {
           this.#baselines.set(new URL(req.url, "http://localhost/").pathname, content);
         }

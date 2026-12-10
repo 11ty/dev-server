@@ -98,8 +98,16 @@ export default class StaticFiles {
     return this.options.logger;
   }
 
+  #liveReloadInclude;
+  #liveReloadExclude;
+
   setOptions(options) {
     this.options = options;
+    let { liveReload } = options;
+    let { include = ["*"], exclude = [] } = liveReload && typeof liveReload === "object" ? liveReload : { include: liveReload ? ["*"] : [] };
+    let toPatterns = (list) => list.map(pathname => new URLPattern({ pathname: this.getServerPath(pathname) }));
+    this.#liveReloadInclude = toPatterns(include);
+    this.#liveReloadExclude = toPatterns(exclude);
     this.#redirects = options.redirects ? new Redirects(this.dir, options.redirects, options.logger) : undefined;
   }
 
@@ -414,6 +422,12 @@ export default class StaticFiles {
       pathname = pathname.slice(1);
     }
     return `${this.options.pathPrefix}${pathname}`;
+  }
+
+  isLiveReloadEnabled(url) {
+    let { pathname } = new URL(url, "http://localhost/");
+    let matches = pattern => pattern.test({ pathname });
+    return this.#liveReloadInclude.some(matches) && !this.#liveReloadExclude.some(matches);
   }
 
   // URL for a script injected by the dev server, under `pathPrefix`.
