@@ -10,6 +10,8 @@ import { TemplatePath } from "@11ty/eleventy-utils";
 import { escapeText } from "entities/escape";
 import { createDebug } from "obug";
 
+import Redirects from "./redirects.js";
+
 const require = createRequire(import.meta.url);
 // CommonJS, typed as a default export
 /** @type {typeof import("@11ty/recursive-copy").default.shouldCopy} */
@@ -83,11 +85,13 @@ export const CONTENT_TYPES = {
  * Swapping these for `fs.promises` measures ~25x slower under that load.
  */
 export default class StaticFiles {
+  #redirects;
+
   constructor(dir, options) {
     this.dir = dir;
-    this.options = options;
     this.fileCache = {};
     this.passthroughCopies = [];
+    this.setOptions(options);
   }
 
   get logger() {
@@ -96,6 +100,7 @@ export default class StaticFiles {
 
   setOptions(options) {
     this.options = options;
+    this.#redirects = options.redirects ? new Redirects(this.dir, options.redirects) : undefined;
   }
 
   // Allowed list of files that can be served from outside `dir`
@@ -586,11 +591,46 @@ export default class StaticFiles {
     res.end(body);
   }
 
+  // Returns true when a `redirects` rule answered the request.
+  #serveRedirect(req, res, match) {
+    let redirect = this.#redirects?.match(req.url);
+    // Like Netlify, an existing file wins unless the rule is forced (`!`)
+    if(!redirect || (!redirect.force && match.statusCode !== 404)) {
+      return false;
+    }
+    debug( "Redirect rule for %o: %O", req.url, redirect );
+
+    if(redirect.status >= 300 && redirect.status < 400) {
+      res.statusCode = redirect.status;
+      res.setHeader("Location", redirect.to);
+      res.end();
+      return true;
+    }
+
+    // Proxying to another origin is unsupported
+    if(redirect.external) {
+      return false;
+    }
+
+    let target = this.mapUrlToFilePath(redirect.to);
+    if(target.statusCode !== 200 || !target.filepath) {
+      return false;
+    }
+
+    res.statusCode = redirect.status;
+    this.renderFile(target.filepath, res);
+    return true;
+  }
+
   serve(req, res) {
     // middleware (maybe a serverless request) already set a body upstream, skip this part
     if(!res._shouldForceEnd) {
       let match = this.mapUrlToFilePath(req.url);
       debug( req.url, match );
+
+      if(this.#serveRedirect(req, res, match)) {
+        return;
+      }
 
       if (match) {
         if (match.statusCode === 200 && match.filepath) {

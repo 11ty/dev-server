@@ -94,6 +94,8 @@ const DEFAULT_OPTIONS = {
   caseSensitive: true,
   /** Serve dotfiles (e.g. `.htaccess`), which most production servers don’t. `/.well-known/` is always served. */
   dotfiles: false,
+  /** Redirects file format to apply from the served directory, e.g. `"netlify"` for `_redirects`. */
+  redirects: /** @type {"netlify" | false} */ (false),
   /** Headers added to every static file response. */
   headers: /** @type {Record<string, string>} */ ({}),
   /** Extra hostnames allowed to connect to live reload (localhost and IP addresses always are), or `true` for any. */
@@ -159,6 +161,7 @@ const THREAD_TRANSFERABLE_OPTIONS = [
   "allowedHosts",
   "caseSensitive",
   "dotfiles",
+  "redirects",
 ];
 
 const MAX_WORKER_RESTARTS = 5;

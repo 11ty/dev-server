@@ -100,6 +100,18 @@ Dotfiles like `.htaccess` are not served, like most production servers, except u
 }
 ```
 
+## Redirects
+
+Apply a hosting service’s redirects file from the served directory. Currently supports Netlify’s `_redirects` (also used by Cloudflare Pages):
+
+```js
+{
+  redirects: "netlify"
+}
+```
+
+Placeholders, splats, query parameters, forced rules (`!`) and rewrites (`200`) work. Proxies to other origins and rules with conditions (e.g. `Country=`) are skipped.
+
 ## Reverse proxies
 
 Behind a reverse proxy that serves the site under a path, set `pathPrefix` to that path: the injected scripts and the live reload connection use it too. Live reload is a long-lived `text/event-stream` response, so the proxy must not buffer it, and must either keep the `Host` header or have its hostname in `allowedHosts`.
@@ -153,6 +165,7 @@ npm run test
   - _Breaking:_ URLs must match the case of files on disk to match strictest case-sensitive servers (opt out with `caseSensitive: false`)
   - _Breaking:_ Dotfiles (e.g. `.htaccess`) are no longer served, except under `/.well-known/` (opt out with `dotfiles: true`)
   - Emulated passthrough copy skips files that passthrough copy wouldn’t copy (OS junk files like `.DS_Store`, and `dot`/`junk` copy options), via `setPassthroughCopies()` (`setAliases()` is deprecated)
+  - Adds `redirects: "netlify"` option to apply `_redirects` files
   - Similar to `404.html`, adds support for `500.html` in the output folder (used for server errors)
   - `pathPrefix` now applies to injected client path and live reload connection
   - Adds `data-buildawesome-preserve` attribute to opt out of `domDiff` for specific DOM nodes

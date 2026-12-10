@@ -1,0 +1,11 @@
+# Comment
+/old            /new.html       302
+/news/:year/*   /blog/:year/:splat
+/store id=:id   /products/:id   301
+/exists.html    /elsewhere      301
+/forced.html    /new.html       200!
+/app/*          /app/index.html 200
+/gone           /404.html       404
+/proxy/*        https://example.com/:splat 200
+/geo            /new.html       302 Country=us
+/external       https://example.com/
