@@ -3,12 +3,12 @@ import assert from "node:assert/strict";
 import { Cli } from "../cli.js";
 
 function parse(args) {
-  let { dir, input, port, host, domdiff, help, version } = Cli.parseArgs(args);
-  return { dir, input, port, host, domdiff, help, version };
+  let { dir, input, port, host, domdiff, watch, help, version } = Cli.parseArgs(args);
+  return { dir, input, port, host, domdiff, watch, help, version };
 }
 
 test("Defaults", () => {
-  assert.deepEqual(parse([]), { dir: ".", input: undefined, port: "8080", host: undefined, domdiff: true, help: false, version: false });
+  assert.deepEqual(parse([]), { dir: ".", input: undefined, port: "8080", host: undefined, domdiff: true, watch: [], help: false, version: false });
 });
 
 test("String options", () => {
@@ -19,6 +19,11 @@ test("String options", () => {
   assert.equal(parse(["--host=0.0.0.0"]).host, "0.0.0.0");
   assert.equal(parse([]).host, undefined);
   assert.equal(parse(["--dir=_site", "--input=src"]).dir, "_site");
+});
+
+test("Watch option is repeatable", () => {
+  assert.deepEqual(parse(["--watch=src/**/*.css"]).watch, ["src/**/*.css"]);
+  assert.deepEqual(parse(["--watch", "a", "--watch=b/**/*.js"]).watch, ["a", "b/**/*.js"]);
 });
 
 test("Boolean flags", () => {

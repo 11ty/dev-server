@@ -37,6 +37,7 @@ Examples:
      eleventy-dev-server _site
      eleventy-dev-server --dir=_site --port=3000
      eleventy-dev-server --host=0.0.0.0
+     eleventy-dev-server _site --watch="src/**/*.css"
 
 Options:
 
@@ -52,6 +53,10 @@ Options:
      --host=127.0.0.1
        Address to listen on (default: \`127.0.0.1\`)
        Use \`0.0.0.0\` to allow access from other devices on your network.
+
+     --watch="src/**/*.css"
+       Also watch these files for changes (globs supported, quote them).
+       Repeat to watch more: --watch=a --watch=b
 
      --domdiff          (enabled, default)
      --no-domdiff       (disabled)
@@ -74,6 +79,7 @@ Options:
         port: { type: "string", default: defaults.port },
         host: { type: "string" },
         domdiff: { type: "boolean", default: defaults.domDiff },
+        watch: { type: "string", multiple: true, default: [] },
         help: { type: "boolean", default: false },
         version: { type: "boolean", default: false },
       },
@@ -119,7 +125,7 @@ Options:
 
       // CLI watches all files in the folder by default
       // this is different from Eleventy usage!
-      watch: [ this.options.input ],
+      watch: [ this.options.input, ...(this.options.watch ?? []) ],
     });
 
     this.server.serve(this.options.port);

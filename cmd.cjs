@@ -43,6 +43,7 @@ try {
       port: argv.port,
       host: argv.host,
       domDiff: argv.domdiff,
+      watch: argv.watch,
     });
 
     process.on("SIGINT", async () => {

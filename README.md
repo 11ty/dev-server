@@ -41,6 +41,9 @@ npx @11ty/eleventy-dev-server _site
 # Allow access from other devices on your network
 npx @11ty/eleventy-dev-server --host=0.0.0.0
 
+# Also watch files outside the served directory (repeatable, globs supported)
+npx @11ty/eleventy-dev-server _site --watch="src/css/**/*.css" --watch="src/js/**/*.js"
+
 # Disable the `domdiff` feature
 npx @11ty/eleventy-dev-server --no-domdiff
 
