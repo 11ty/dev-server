@@ -130,6 +130,8 @@ const DEFAULT_OPTIONS = {
   },
   /** Maps URL patterns (e.g. `/foo/:name`) to handlers that respond to matching requests. */
   onRequest: /** @type {Record<string, OnRequestHandler>} */ ({}),
+  /** Use `"silent"` to turn off all server output, including errors. */
+  logLevel: /** @type {"info" | "silent"} */ ("info"),
   /** Logger (a fancier one is injected by Eleventy). */
   logger: /** @type {Logger} */ ({
     info: console.log,
@@ -290,6 +292,10 @@ export default class DevServer {
     }
 
     this.options.pathPrefix = this.cleanupPathPrefix(this.options.pathPrefix);
+
+    if(this.options.logLevel === "silent") {
+      this.options.logger = { info() {}, log() {}, error() {} };
+    }
 
     this.#staticFiles?.setOptions(this.options);
   }

@@ -148,3 +148,17 @@ test("Glob targets in `watch` reload", async () => {
   await server.close();
   fs.rmSync(dir, { recursive: true, force: true });
 });
+
+test("`logLevel: \"silent\"` turns off `watch` messages", async () => {
+  let logged = [];
+  let server = new DevServer("test-server", "./test/stubs/", {
+    logLevel: "silent",
+    logger: { info: (message) => logged.push(message), log: (message) => logged.push(message), error: (message) => logged.push(message) },
+  });
+  server.reloadFiles = () => {};
+  server.watcher.emit("change", "a.css");
+  server.logCloseMessage();
+
+  assert.deepEqual(logged, []);
+  await server.close();
+});

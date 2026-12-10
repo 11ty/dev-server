@@ -20,6 +20,7 @@ let options: DevServerOptions = {
     },
   },
   messageOnStart: ({ hosts }) => `Server at ${hosts.join(" or ")}`,
+  logLevel: "silent",
 };
 
 let server = DevServer.getServer("example", "_site", options);
@@ -39,5 +40,7 @@ await server.close();
 new DevServer("example", "_site", { prot: 8080 });
 // @ts-expect-error wrong type
 new DevServer("example", "_site", { caseSensitive: "no" });
+// @ts-expect-error unsupported level
+new DevServer("example", "_site", { logLevel: "warn" });
 
 export { port, hosts };

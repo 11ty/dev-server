@@ -170,6 +170,10 @@ Live reload applies to every page (`liveReload: true`). Turn it off with `liveRe
 
 Patterns use [`URLPattern`](https://developer.mozilla.org/en-US/docs/Web/API/URLPattern) pathname syntax and are relative to `pathPrefix`.
 
+## Logging
+
+Use `logLevel: "silent"` to turn off all server output, including errors.
+
 ## Client API
 
 The injected client is available as `window.BuildAwesomeReload` (alias `window.EleventyReload`) and dispatches these events on `document`:
@@ -209,6 +213,7 @@ npm run test
   - Emulated passthrough copy skips files that passthrough copy wouldn’t copy (OS junk files like `.DS_Store`, and `dot`/`junk` copy options), via `setPassthroughCopies()` (`setAliases()` is deprecated)
   - `liveReload` accepts `{ include, exclude }` URL patterns to limit live reload to matching pages (#53)
   - Compresses text responses with Brotli or gzip (opt out with `compress: false`) (#162)
+  - Adds `logLevel: "silent"` option to turn off all server output (#170)
   - Adds `redirects` option to apply Netlify, Cloudflare or Vercel redirect rules
   - Similar to `404.html`, adds support for `500.html` in the output folder (used for server errors)
   - `pathPrefix` now applies to injected client path and live reload connection
