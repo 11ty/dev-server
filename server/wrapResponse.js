@@ -1,3 +1,81 @@
+import zlib from "node:zlib";
+
+const COMPRESSIBLE_TYPES = [
+  "text/",
+  "application/javascript",
+  "application/json",
+  "application/ld+json",
+  "application/manifest+json",
+  "application/xml",
+  "application/rss+xml",
+  "application/atom+xml",
+  "application/wasm",
+  "image/svg+xml",
+];
+
+// Matches the default of `compression` and `@polka/compression`
+const COMPRESSION_THRESHOLD = 1024;
+
+// Returns the first of `br` or `gzip` that the request accepts.
+function getEncoding(acceptEncoding = "") {
+  let accepted = new Set();
+  for(let entry of String(acceptEncoding).split(",")) {
+    let [name, ...params] = entry.split(";").map(s => s.trim().toLowerCase());
+    let q = params.find(p => p.startsWith("q="));
+    if(name && !(q && parseFloat(q.slice(2)) === 0)) {
+      accepted.add(name);
+    }
+  }
+  for(let encoding of ["br", "gzip"]) {
+    if(accepted.has(encoding) || accepted.has("*")) {
+      return encoding;
+    }
+  }
+}
+
+/**
+ * Compresses a complete body when the request, status and content type allow it.
+ * @param {WrappedResponse} res
+ * @param {string | Uint8Array} body
+ * @param {BufferEncoding} [encoding]
+ * @returns {string | Uint8Array}
+ */
+function compressBody(res, body, encoding) {
+  if(!res._wrappedCompress || res.headersSent || res.getHeader("Content-Encoding")) {
+    return body;
+  }
+  if(res.statusCode < 200 || res.statusCode === 204 || res.statusCode === 206 || res.statusCode === 304) {
+    return body;
+  }
+
+  let contentType = String(res._contentType || getContentType(res.getHeaders()) || "").toLowerCase();
+  if(!COMPRESSIBLE_TYPES.some(type => contentType.startsWith(type))) {
+    return body;
+  }
+
+  let vary = res.getHeader("Vary");
+  if(!vary) {
+    res.setHeader("Vary", "Accept-Encoding");
+  } else if(!String(vary).toLowerCase().includes("accept-encoding")) {
+    res.setHeader("Vary", `${vary}, Accept-Encoding`);
+  }
+
+  let buffer = typeof body === "string" ? Buffer.from(body, encoding || "utf8") : body;
+  let contentEncoding = getEncoding(res.req?.headers?.["accept-encoding"]);
+  if(!contentEncoding || buffer.byteLength < COMPRESSION_THRESHOLD) {
+    return body;
+  }
+
+  // Quality 4 is near what CDNs use for on-the-fly compression; the default (11) is slow
+  let compressed = contentEncoding === "br"
+    ? zlib.brotliCompressSync(buffer, { params: { [zlib.constants.BROTLI_PARAM_QUALITY]: 4, [zlib.constants.BROTLI_PARAM_SIZE_HINT]: buffer.byteLength } })
+    : zlib.gzipSync(buffer);
+
+  res.setHeader("Content-Encoding", contentEncoding);
+  res.setHeader("Content-Length", compressed.byteLength);
+  return compressed;
+}
+
 function getContentType(headers) {
   if(!headers) {
     return;
@@ -24,6 +102,7 @@ function getContentType(headers) {
  *   _hasEnded: boolean,
  *   _contentType: string | undefined,
  *   _writeCache: string | undefined,
+ *   _wrappedCompress: boolean,
  * }} WrappedResponse A response that holds back HTML so the live reload client can be injected.
  */
 
@@ -31,9 +110,10 @@ function getContentType(headers) {
 /**
  * @param {import("node:http").ServerResponse} res
  * @param {(content: string) => string} [transformHtml]
+ * @param {{ compress?: boolean }} [options]
  * @returns {WrappedResponse}
  */
-export default function wrapResponse(res, transformHtml) {
+export default function wrapResponse(res, transformHtml, { compress = false } = {}) {
   let resp = /** @type {WrappedResponse} */ (res);
   resp._wrappedOriginalWrite = resp.write;
   resp._wrappedOriginalWriteHead = resp.writeHead;
@@ -43,6 +123,7 @@ export default function wrapResponse(res, transformHtml) {
   resp._wrappedTransformHtml = transformHtml;
   resp._hasEnded = false;
   resp._shouldForceEnd = false;
+  resp._wrappedCompress = compress;
 
   // Compatibility with web standards Response()
   Object.defineProperty(resp, "body", {
@@ -126,26 +207,31 @@ export default function wrapResponse(res, transformHtml) {
       if(contentType?.startsWith("text/html")) {
         if(this._wrappedTransformHtml && typeof this._wrappedTransformHtml === "function") {
           result = this._wrappedTransformHtml(result);
-          // uncompressed size: https://github.com/w3c/ServiceWorker/issues/339
           this.setHeader("Content-Length", Buffer.byteLength(result));
         }
       }
+
+      let output = compressBody(this, result, typeof encoding === "string" ? /** @type {BufferEncoding} */ (encoding) : undefined);
 
       for(let headers of this._wrappedHeaders) {
         this._wrappedOriginalWriteHead(...headers);
       }
 
       this._writeCache = undefined;
-      this._wrappedOriginalWrite(result, encoding)
+      this._wrappedOriginalWrite(output, typeof output === "string" && typeof encoding === "string" ? encoding : undefined);
       return this._wrappedOriginalEnd(callback);
     } else {
       // Buffer or Uint8Array
+      if(data) {
+        data = compressBody(this, data);
+      }
+
       for(let headers of this._wrappedHeaders) {
         this._wrappedOriginalWriteHead(...headers);
       }
 
       if(data) {
-        this._wrappedOriginalWrite(data, encoding);
+        this._wrappedOriginalWrite(data);
       }
       return this._wrappedOriginalEnd(callback);
     }

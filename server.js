@@ -96,6 +96,8 @@ const DEFAULT_OPTIONS = {
   dotfiles: false,
   /** Hosting service whose redirect rules to apply: `"netlify"` or `"cloudflare"` (`_redirects` in the served directory), or `"vercel"` (`vercel.json` in the working directory). */
   redirects: /** @type {"netlify" | "cloudflare" | "vercel" | false} */ (false),
+  /** Compress responses with Brotli or gzip, so browser dev tools show realistic transfer sizes. */
+  compress: true,
   /** Headers added to every static file response. */
   headers: /** @type {Record<string, string>} */ ({}),
   /** Extra hostnames allowed to connect to live reload (localhost and IP addresses always are), or `true` for any. */
@@ -148,6 +150,7 @@ const DEFAULT_OPTIONS = {
 // Option keys that are safe to structured-clone across to the server thread.
 const THREAD_TRANSFERABLE_OPTIONS = [
   "liveReload",
+  "compress",
   "injectedScriptsFolder",
   "portReassignmentRetryCount",
   "https",
@@ -502,7 +505,7 @@ export default class DevServer {
           }
 
           if(result instanceof Response) {
-            // no gzip/br compression here, uncompressed from fetch https://github.com/w3c/ServiceWorker/issues/339
+            // `fetch()` already decoded the body: https://github.com/w3c/ServiceWorker/issues/339
             res.removeHeader("content-encoding");
 
             let arrayBuffer = await result.arrayBuffer();
@@ -613,7 +616,7 @@ export default class DevServer {
       return this.#reloadChannel.handle(req, res);
     }
 
-    res = wrapResponse(res, this.#transformHtml(req, res));
+    res = wrapResponse(res, this.#transformHtml(req, res), { compress: this.options.compress });
 
     await this.#runMiddlewareChain(req, res, this.projectStaticMiddleware);
   }
@@ -836,7 +839,7 @@ export default class DevServer {
       req.complete = true;
 
       let proxyRes = this.#createProxyResponse(req, msg.id);
-      let res = /** @type {ProxyResponse & WrappedResponse} */ (wrapResponse(proxyRes, this.#transformHtml(req, proxyRes)));
+      let res = /** @type {ProxyResponse & WrappedResponse} */ (wrapResponse(proxyRes, this.#transformHtml(req, proxyRes), { compress: this.options.compress }));
       this.#proxyResponses.set(msg.id, res);
 
       // Middleware in the chain call `next()` without awaiting it, so the promise

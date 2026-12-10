@@ -103,6 +103,16 @@ Dotfiles like `.htaccess` are not served, like most production servers, except u
 }
 ```
 
+## Compression
+
+Text responses (HTML, CSS, JavaScript, JSON, SVG, and others) of 1 KB or more are compressed with Brotli or gzip, so browser dev tools show realistic transfer sizes. Opt out with:
+
+```js
+{
+  compress: false
+}
+```
+
 ## Redirects
 
 Apply a hosting service’s redirect rules:
@@ -198,6 +208,7 @@ npm run test
   - _Breaking:_ Dotfiles (e.g. `.htaccess`) are no longer served, except under `/.well-known/` (opt out with `dotfiles: true`)
   - Emulated passthrough copy skips files that passthrough copy wouldn’t copy (OS junk files like `.DS_Store`, and `dot`/`junk` copy options), via `setPassthroughCopies()` (`setAliases()` is deprecated)
   - `liveReload` accepts `{ include, exclude }` URL patterns to limit live reload to matching pages (#53)
+  - Compresses text responses with Brotli or gzip (opt out with `compress: false`) (#162)
   - Adds `redirects` option to apply Netlify, Cloudflare or Vercel redirect rules
   - Similar to `404.html`, adds support for `500.html` in the output folder (used for server errors)
   - `pathPrefix` now applies to injected client path and live reload connection

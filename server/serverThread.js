@@ -182,7 +182,7 @@ class ServerThread {
       return res.end("");
     }
 
-    res = wrapResponse(res, this.#transformHtml(req, res));
+    res = wrapResponse(res, this.#transformHtml(req, res), { compress: this.#options.compress });
 
     try {
       await this.#handleRequest(req, res);
