@@ -3,8 +3,8 @@ import assert from "node:assert/strict";
 import http from "node:http";
 import DevServer from "../server.js";
 
-function getServer(options = {}) {
-  let server = new DevServer("test-server", "./test/stubs-redirects/", {
+function getServer(options = {}, dir = "./test/stubs-redirects/") {
+  let server = new DevServer("test-server", dir, {
     logger: { info() {}, log() {}, error() {} },
     portReassignmentRetryCount: 100,
     redirects: "netlify",
@@ -67,7 +67,64 @@ for(let serverThread of [true, false]) {
     assert.equal((await request(server, "/proxy/a")).status, 404);
     assert.equal((await request(server, "/geo")).status, 404);
   });
+
+  test(`Cloudflare redirects (serverThread: ${serverThread})`, async (t) => {
+    let server = getServer({ serverThread, redirects: "cloudflare" });
+    t.after(() => server.close());
+
+    // Defaults to 302
+    let splat = await request(server, "/news/2024/02/my-story");
+    assert.equal(splat.status, 302);
+    assert.equal(splat.location, "/blog/2024/02/my-story");
+
+    // Applies even when the file exists
+    let existing = await request(server, "/exists.html");
+    assert.equal(existing.status, 301);
+    assert.equal(existing.location, "/elsewhere");
+
+    let rewrite = await request(server, "/app/some/route");
+    assert.equal(rewrite.status, 200);
+    assert.match(rewrite.body, /App/);
+
+    // Netlify-only syntax is skipped
+    assert.equal((await request(server, "/store?id=123")).status, 404);
+    assert.equal((await request(server, "/gone")).status, 404);
+    assert.equal((await request(server, "/geo")).status, 404);
+    assert.match((await request(server, "/forced.html")).body, /Forced/);
+  });
 }
+
+test("Vercel redirects and rewrites", async (t) => {
+  // `vercel.json` is read from the working directory
+  let cwd = process.cwd();
+  process.chdir("./test/stubs-vercel/");
+  t.after(() => process.chdir(cwd));
+
+  for(let serverThread of [true, false]) {
+    let server = getServer({ serverThread, redirects: "vercel" }, "_site");
+    t.after(() => server.close());
+
+    let temporary = await request(server, "/old?a=1");
+    assert.equal(temporary.status, 307);
+    assert.equal(temporary.location, "/new.html?a=1");
+
+    let splat = await request(server, "/news/2024/02/my-story");
+    assert.equal(splat.status, 308);
+    assert.equal(splat.location, "/blog/2024/02/my-story");
+
+    assert.equal((await request(server, "/legacy/a/b")).location, "/archive/a/b");
+
+    // Redirects apply even when the file exists, rewrites don’t
+    assert.equal((await request(server, "/exists.html")).status, 301);
+    assert.match((await request(server, "/new.html")).body, /New/);
+
+    let rewrite = await request(server, "/app/some/route");
+    assert.equal(rewrite.status, 200);
+    assert.match(rewrite.body, /App/);
+
+    assert.equal((await request(server, "/geo")).status, 404);
+  }
+});
 
 test("Redirects are off by default", async () => {
   let server = getServer({ redirects: false });

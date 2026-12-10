@@ -1,0 +1,13 @@
+{
+  "redirects": [
+    { "source": "/old", "destination": "/new.html", "permanent": false },
+    { "source": "/news/:year/:path*", "destination": "/blog/:year/:path*" },
+    { "source": "/exists.html", "destination": "/new.html", "statusCode": 301 },
+    { "source": "/legacy/(.*)", "destination": "/archive/$1" },
+    { "source": "/geo", "destination": "/new.html", "has": [{ "type": "header", "key": "x-country" }] }
+  ],
+  "rewrites": [
+    { "source": "/app/:path*", "destination": "/app/index.html" },
+    { "source": "/new.html", "destination": "/app/index.html" }
+  ]
+}

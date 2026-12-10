@@ -1,6 +1,13 @@
+import path from "node:path";
+
+import { tokenizeRedirectsFile, createSegmentMatcher, substitutePlaceholders } from "./redirectsFile.js";
+
 // Netlify `_redirects` file: https://docs.netlify.com/manage/routing/redirects/overview/
 export default {
-  filename: "_redirects",
+  /** @param {string} dir */
+  getFilePath(dir) {
+    return path.join(dir, "_redirects");
+  },
 
   /**
    * @param {string} contents
@@ -8,13 +15,7 @@ export default {
    */
   parse(contents) {
     let rules = [];
-    for(let line of contents.split(/\r?\n/)) {
-      let tokens = line.trim().split(/\s+/).filter(Boolean);
-      if(tokens.length < 2 || tokens[0].startsWith("#")) {
-        continue;
-      }
-
-      let [from, ...rest] = tokens;
+    for(let [from, ...rest] of tokenizeRedirectsFile(contents)) {
       // Domain-level rules can't match on a local server
       if(!from.startsWith("/")) {
         continue;
@@ -45,7 +46,29 @@ export default {
         continue;
       }
 
-      rules.push({ from, query, to, status, force });
+      let matchPath = createSegmentMatcher(from);
+      rules.push({
+        status,
+        force,
+        match(url) {
+          let params = matchPath(url);
+          if(!params) {
+            return;
+          }
+          for(let [key, value] of query) {
+            let actual = url.searchParams.get(key);
+            if(actual === null) {
+              return;
+            }
+            if(value.startsWith(":")) {
+              params[value.slice(1)] = actual;
+            } else if(actual !== value) {
+              return;
+            }
+          }
+          return substitutePlaceholders(to, params);
+        },
+      });
     }
     return rules;
   },

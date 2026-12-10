@@ -100,7 +100,7 @@ export default class StaticFiles {
 
   setOptions(options) {
     this.options = options;
-    this.#redirects = options.redirects ? new Redirects(this.dir, options.redirects) : undefined;
+    this.#redirects = options.redirects ? new Redirects(this.dir, options.redirects, options.logger) : undefined;
   }
 
   // Allowed list of files that can be served from outside `dir`

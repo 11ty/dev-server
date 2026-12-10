@@ -102,7 +102,7 @@ Dotfiles like `.htaccess` are not served, like most production servers, except u
 
 ## Redirects
 
-Apply a hosting service’s redirects file from the served directory. Currently supports Netlify’s `_redirects` (also used by Cloudflare Pages):
+Apply a hosting service’s redirect rules:
 
 ```js
 {
@@ -110,7 +110,19 @@ Apply a hosting service’s redirects file from the served directory. Currently 
 }
 ```
 
-Placeholders, splats, query parameters, forced rules (`!`) and rewrites (`200`) work. Proxies to other origins and rules with conditions (e.g. `Country=`) are skipped.
+- `"netlify"`: `_redirects` in the served directory. Placeholders, splats, query parameters, forced rules (`!`), rewrites (`200`) and custom status pages (e.g. `404`) work.
+- `"cloudflare"`: `_redirects` in the served directory.
+- `"vercel"`: `redirects` and `rewrites` in `vercel.json` in the working directory.
+
+When a file exists at the URL, each service decides differently whether the rule or the file wins:
+
+| Service | Redirects (3xx) | Rewrites (200) |
+| --- | --- | --- |
+| Netlify | File (or rule with `!`) | File (or rule with `!`) |
+| Cloudflare | Rule | Rule |
+| Vercel | Rule | File |
+
+Proxies to other origins and rules with conditions (e.g. Netlify `Country=`, Vercel `has`) are skipped.
 
 ## Reverse proxies
 
@@ -165,7 +177,7 @@ npm run test
   - _Breaking:_ URLs must match the case of files on disk to match strictest case-sensitive servers (opt out with `caseSensitive: false`)
   - _Breaking:_ Dotfiles (e.g. `.htaccess`) are no longer served, except under `/.well-known/` (opt out with `dotfiles: true`)
   - Emulated passthrough copy skips files that passthrough copy wouldn’t copy (OS junk files like `.DS_Store`, and `dot`/`junk` copy options), via `setPassthroughCopies()` (`setAliases()` is deprecated)
-  - Adds `redirects: "netlify"` option to apply `_redirects` files
+  - Adds `redirects` option to apply Netlify, Cloudflare or Vercel redirect rules
   - Similar to `404.html`, adds support for `500.html` in the output folder (used for server errors)
   - `pathPrefix` now applies to injected client path and live reload connection
   - Adds `data-buildawesome-preserve` attribute to opt out of `domDiff` for specific DOM nodes
