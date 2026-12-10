@@ -522,6 +522,25 @@ export default class StaticFiles {
     return contentType;
   }
 
+  // Resolves the static output the server would serve for `url` as a web Response.
+  // Lets `onRequest` read build-time content for request-time transforms (#30).
+  getContentResponse(url) {
+    let match = this.mapUrlToFilePath(url);
+
+    if(match.statusCode === 200 && match.filepath) {
+      let contentType = this.getFileContentType(match.filepath, { getHeader() {} });
+      let headers = contentType ? { "Content-Type": contentType } : undefined;
+      return new Response(fs.readFileSync(match.filepath), { status: 200, headers });
+    }
+
+    // Redirects (e.g. trailing-slash normalization) carry a Location
+    if(match.url) {
+      return new Response(null, { status: match.statusCode, headers: { Location: match.url } });
+    }
+
+    return new Response(null, { status: match.statusCode || 404 });
+  }
+
   renderFile(filepath, res) {
     let contents = fs.readFileSync(filepath);
     let contentType = this.getFileContentType(filepath, res);

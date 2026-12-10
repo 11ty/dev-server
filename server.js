@@ -35,7 +35,7 @@ const debug = createDebug("Eleventy:DevServer");
 /**
  * @typedef {(req: IncomingMessage, res: ServerResponse, next: () => unknown) => unknown} Middleware
  * @typedef {string | Response | { status?: number, headers?: Record<string, string> | Headers, body?: string } | undefined | null | false} OnRequestResult
- * @typedef {(context: { url: URL, pattern: URLPattern, patternGroups: Record<string, string | undefined> }) => OnRequestResult | Promise<OnRequestResult>} OnRequestHandler
+ * @typedef {(context: { url: URL, pattern: URLPattern, patternGroups: Record<string, string | undefined>, response: Response }) => OnRequestResult | Promise<OnRequestResult>} OnRequestHandler
  * @typedef {{ info(...args: unknown[]): void, log(...args: unknown[]): void, error(...args: unknown[]): void }} Logger
  * @typedef {{ hosts: string[], localhostUrl: string, startupTime: number, version: string, options: Record<string, any> }} StartMessageData
  * @typedef {{ url: string, inputPath: string, outputPath?: string, content?: string }} BuildTemplate
@@ -463,10 +463,18 @@ export default class DevServer {
       let u = new URL(fullUrl);
 
       if(match) {
+        // Read the static build output lazily, only if the handler accesses it (#30)
+        let staticFiles = this.#staticFiles;
+        let response;
+
         let result = await fn({
           url: u,
           pattern: p,
           patternGroups: match?.pathname?.groups || {},
+          // Static build output for this URL as a Response, for request-time transforms
+          get response() {
+            return response ??= staticFiles.getContentResponse(req.url);
+          },
         });
 
         if(!result && result !== "") {

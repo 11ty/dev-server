@@ -15,6 +15,9 @@ let options: DevServerOptions = {
   onRequest: {
     "/api/:name": ({ patternGroups }) => ({ body: `Hello ${patternGroups.name}` }),
     "/fetch": async () => new Response("ok"),
+    "/transform": async ({ response }) => {
+      return new Response(await response.text(), response);
+    },
   },
   messageOnStart: ({ hosts }) => `Server at ${hosts.join(" or ")}`,
 };

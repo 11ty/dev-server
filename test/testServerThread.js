@@ -110,6 +110,45 @@ test("onRequest is proxied to the main thread", async () => {
   assert.equal(threaded.body, single.body);
 });
 
+test("onRequest can read build-time static content for transforms", async () => {
+  let options = {
+    onRequest: {
+      "/sample": async ({ response }) => {
+        let text = await response.text();
+        return {
+          headers: { "Content-Type": "text/html" },
+          status: response.status,
+          body: text.replace("SAMPLE", "TRANSFORMED"),
+        };
+      },
+    },
+  };
+
+  let { threaded, single } = await inBothModes(options, (server) => request(server, "/sample"));
+
+  assert.ok(threaded.body.startsWith("TRANSFORMED"));
+  assert.equal(threaded.statusCode, 200);
+  assert.equal(threaded.body, single.body);
+});
+
+test("onRequest response reports 404 for missing static content", async () => {
+  let options = {
+    onRequest: {
+      "/does-not-exist": ({ response }) => {
+        return {
+          headers: { "Content-Type": "text/html" },
+          body: `STATUS:${response.status}`,
+        };
+      },
+    },
+  };
+
+  let { threaded, single } = await inBothModes(options, (server) => request(server, "/does-not-exist"));
+
+  assert.ok(threaded.body.startsWith("STATUS:404"));
+  assert.equal(threaded.body, single.body);
+});
+
 test("onRequest returning nothing falls through to static files", async () => {
   let options = {
     onRequest: {
