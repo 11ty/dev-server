@@ -465,3 +465,74 @@ test("caseSensitive: false serves any case on case-insensitive file systems", as
 
   await server.close();
 });
+
+// Directory links only: file symlinks need elevated privileges on Windows, where `junction` doesn’t
+function createSymlinkProject(t) {
+  let dir = fs.mkdtempSync("test/tmp-symlinks-");
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+
+  for(let name of ["_site/inside", "img", "outside"]) {
+    fs.mkdirSync(path.join(dir, name), { recursive: true });
+  }
+  for(let name of ["_site/inside/file.txt", "img/file.txt", "outside/file.txt", "outside/index.html", "outside/page.html"]) {
+    fs.writeFileSync(path.join(dir, name), name);
+  }
+
+  let link = (target, name) => fs.symlinkSync(path.resolve(dir, target), path.join(dir, name), "junction");
+  link("outside", "_site/external");
+  link("_site/inside", "_site/internal");
+  link("outside", "img/external");
+  link("_site", "linked-site");
+  link("img", "linked-img");
+  return dir;
+}
+
+test("Symlinks that resolve outside the served directory are not served (#177)", async (t) => {
+  let dir = createSymlinkProject(t);
+  let server = new DevServer("test-server", `${dir}/_site`, getOptions());
+
+  for(let url of ["/external/file.txt", "/external/", "/external", "/external/page", "/external/page/"]) {
+    assert.deepEqual(server.mapUrlToFilePath(url), { statusCode: 404 }, url);
+  }
+  assert.equal(server.mapUrlToFilePath("/internal/file.txt").statusCode, 200);
+
+  await server.close();
+});
+
+test("Symlinks that resolve outside an alias target are not served (#177)", async (t) => {
+  let dir = createSymlinkProject(t);
+  let server = new DevServer("test-server", `${dir}/_site`, getOptions({
+    aliases: { "/img/": `${dir}/img/`, "/linked/": `${dir}/linked-img/` },
+  }));
+
+  assert.equal(server.mapUrlToFilePath("/img/file.txt").statusCode, 200);
+  assert.equal(server.mapUrlToFilePath("/img/external/file.txt").statusCode, 404);
+  // The alias target may be a symlink itself (e.g. packages linked by npm or pnpm)
+  assert.equal(server.mapUrlToFilePath("/linked/file.txt").statusCode, 200);
+  assert.equal(server.mapUrlToFilePath("/linked/external/file.txt").statusCode, 404);
+
+  await server.close();
+});
+
+test("The served directory may be a symlink", async (t) => {
+  let dir = createSymlinkProject(t);
+  let server = new DevServer("test-server", `${dir}/linked-site`, getOptions());
+
+  assert.equal(server.mapUrlToFilePath("/inside/file.txt").statusCode, 200);
+  assert.equal(server.mapUrlToFilePath("/external/file.txt").statusCode, 404);
+
+  await server.close();
+});
+
+test("externalSymlinks: true serves symlinks that resolve outside the served directory", async (t) => {
+  let dir = createSymlinkProject(t);
+  let server = new DevServer("test-server", `${dir}/_site`, getOptions({
+    externalSymlinks: true,
+    aliases: { "/img/": `${dir}/img/` },
+  }));
+
+  assert.equal(server.mapUrlToFilePath("/external/file.txt").statusCode, 200);
+  assert.equal(server.mapUrlToFilePath("/img/external/file.txt").statusCode, 200);
+
+  await server.close();
+});

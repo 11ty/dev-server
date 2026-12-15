@@ -1,5 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import fs from "node:fs";
+import path from "node:path";
 import http from "http";
 import { Worker } from "node:worker_threads";
 import DevServer from "../server.js";
@@ -209,6 +211,21 @@ test("`dotfiles` option reaches the server thread", async () => {
   assert.equal(hidden.single.statusCode, 404);
   assert.equal(shown.threaded.statusCode, 200);
   assert.equal(shown.single.statusCode, 200);
+});
+
+test("`externalSymlinks` option reaches the server thread", async (t) => {
+  let dir = fs.mkdtempSync("test/tmp-symlinks-");
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  fs.symlinkSync(path.resolve("test/stubs"), path.join(dir, "external"), "junction");
+
+  let aliases = { "/linked/": `${dir}/` };
+  let blocked = await inBothModes({ aliases }, (server) => request(server, "/linked/external/sample.html"));
+  let served = await inBothModes({ aliases, externalSymlinks: true }, (server) => request(server, "/linked/external/sample.html"));
+
+  assert.equal(blocked.threaded.statusCode, 404);
+  assert.equal(blocked.single.statusCode, 404);
+  assert.equal(served.threaded.statusCode, 200);
+  assert.equal(served.single.statusCode, 200);
 });
 
 test("Aliases set before serve() reach the server thread", async () => {

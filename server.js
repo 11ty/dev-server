@@ -94,6 +94,8 @@ const DEFAULT_OPTIONS = {
   caseSensitive: true,
   /** Serve dotfiles (e.g. `.htaccess`), which most production servers don’t. `/.well-known/` is always served. */
   dotfiles: false,
+  /** Serve symlinks that resolve outside the served directory (or outside the target of an alias or passthrough copy). */
+  externalSymlinks: false,
   /** Hosting service whose redirect rules to apply: `"netlify"` or `"cloudflare"` (`_redirects` in the served directory), or `"vercel"` (`vercel.json` in the working directory). */
   redirects: /** @type {"netlify" | "cloudflare" | "vercel" | false} */ (false),
   /** Compress responses with Brotli or gzip, so browser dev tools show realistic transfer sizes. */
@@ -166,6 +168,7 @@ const THREAD_TRANSFERABLE_OPTIONS = [
   "allowedHosts",
   "caseSensitive",
   "dotfiles",
+  "externalSymlinks",
   "redirects",
 ];
 
