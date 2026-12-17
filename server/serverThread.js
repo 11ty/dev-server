@@ -373,6 +373,8 @@ class ServerThread {
       } else {
         this.#reloadChannel?.send(msg.json, msg.buildId);
       }
+    } else if(msg.type === "baseline") {
+      this.#baselines.set(msg.pathname, msg.content);
     } else if(msg.type === "passthroughCopies") {
       this.#staticFiles.setPassthroughCopies(msg.entries);
     } else if(msg.type === "close") {

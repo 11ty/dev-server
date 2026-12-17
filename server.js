@@ -195,7 +195,7 @@ export default class DevServer {
   #workerListening = false;
   #workerRestarts = 0;
   #proxyResponses = new Map();
-  #baselines = new PageBaselines(); // unused in threaded mode, where pages are served on the server thread
+  #baselines = new PageBaselines(); // unused in threaded mode, where the server thread keeps them
 
   // `buildId` names the current content: new per process and per reload. Clients compare
   // it on reconnect to see if they missed a build—see client/reload-client.js
@@ -555,7 +555,13 @@ export default class DevServer {
 
       if(!isXHR && this.#staticFiles.isLiveReloadEnabled(req.url)) {
         if(this.options.domDiff && res.statusCode === 200) {
-          this.#baselines.set(new URL(req.url, "http://localhost/").pathname, content);
+          let { pathname } = new URL(req.url, "http://localhost/");
+          if(this.isThreaded) {
+            // Reloads are sent from the server thread, so it needs the HTML middleware served here (#174)
+            this.#worker?.postMessage({ type: "baseline", pathname, content });
+          } else {
+            this.#baselines.set(pathname, content);
+          }
         }
 
         let scriptContents = this.#staticFiles.getReloadClientContents();

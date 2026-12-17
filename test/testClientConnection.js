@@ -261,6 +261,33 @@ for(let serverThread of [true, false]) {
     await server.close();
   });
 
+  test(`Reloads include the HTML middleware served (${mode}, #174)`, async () => {
+    let server = getServer(serverThread, {
+      middleware: [(req, res, next) => {
+        if(req.url !== "/") {
+          return next();
+        }
+        res.setHeader("Content-Type", "text/html");
+        res.end("<p>From middleware</p>");
+      }],
+    });
+    let port = await server.getPort();
+    await request(port, { path: "/" });
+
+    let home = await connectPage(port, "/");
+    let message = home.next("eleventy.reload");
+    server.reload({
+      files: ["./index.njk"],
+      build: { outputs: true, templates: [{ url: "/", inputPath: "./index.njk", content: "Home v2" }] },
+    });
+
+    let [template] = (await message).build.templates;
+    assert.equal(template.previousContent, "<p>From middleware</p>");
+
+    home.close();
+    await server.close();
+  });
+
   test(`Reloads without build.outputs are broadcast unchanged (${mode})`, async () => {
     let server = getServer(serverThread);
     let port = await server.getPort();
