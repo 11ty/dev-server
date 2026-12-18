@@ -30,211 +30,6 @@ class Util {
     return word.substr(0, 1).toUpperCase() + word.substr(1);
   }
 
-  // Declarative Shadow DOM https://github.com/11ty/eleventy-dev-server/issues/90
-  static isShadowRootTemplate(node) {
-    return node?.nodeName === "TEMPLATE" && node.hasAttribute("shadowrootmode");
-  }
-
-  // `DOMParser` leaves `<template shadowrootmode>` inert, so morph (or attach) the shadow root it declares.
-  static morphShadowRoot(host, template, Idiomorph, options) {
-    let root = host.shadowRoot;
-    if(!root) {
-      try {
-        root = host.attachShadow({ mode: template.getAttribute("shadowrootmode") });
-      } catch(e) {
-        // Closed shadow roots can’t be reached
-        return;
-      }
-    }
-    Idiomorph.morph(root, template.content, { ...options, morphStyle: "innerHTML" });
-  }
-
-  // Pairs the previously served HTML with the new HTML using a throwaway morph, recording what the source looked like before.
-  static getSourceChanges(Idiomorph, previousContent, newRoot) {
-    let previousRoot = new DOMParser().parseFromString(previousContent, "text/html").documentElement;
-    let walker = previousRoot.ownerDocument.createTreeWalker(previousRoot, NodeFilter.SHOW_ALL);
-    let original = new WeakSet();
-    for(let node = /** @type {Node | null} */ (walker.currentNode); node; node = walker.nextNode()) {
-      original.add(node);
-    }
-
-    let before = new Map(); // new node → its previous attributes (or text)
-    let removed = new Map(); // new parent → counts of child node names the source removed
-    let previousToNew = new Map();
-    Idiomorph.morph(previousRoot, newRoot, {
-      head: { style: "morph" },
-      restoreFocus: false,
-      callbacks: {
-        beforeNodeMorphed: (oldNode, newNode) => {
-          // Skip the empty elements Idiomorph creates to hold new content
-          if(original.has(oldNode)) {
-            previousToNew.set(oldNode, newNode);
-            before.set(newNode, oldNode.nodeType === Node.ELEMENT_NODE ? new Map([...oldNode.attributes].map(({ name, value }) => [name, value])) : oldNode.nodeValue);
-          }
-          return true;
-        },
-        beforeNodeRemoved: (oldNode) => {
-          let parent = previousToNew.get(oldNode.parentNode);
-          if(parent && original.has(oldNode)) {
-            let counts = removed.get(parent) || new Map();
-            counts.set(oldNode.nodeName, (counts.get(oldNode.nodeName) || 0) + 1);
-            removed.set(parent, counts);
-          }
-          return true;
-        },
-      },
-    });
-
-    return { before, removed };
-  }
-
-  // With `changes` (from `getSourceChanges`), only source changes are applied, keeping what page scripts changed.
-  static getMorphOptions(Idiomorph, changes) {
-    let liveToNew = new WeakMap();
-    let options = {
-      // Match `<head>` children in place like `<body>`; the default merge appends new nodes, which reorders stylesheets
-      head: { style: "morph" },
-      callbacks: {
-        beforeNodeAdded: (node) => {
-          if(Util.isShadowRootTemplate(node)) {
-            return false;
-          }
-          // Was in the source before, so a page script removed it
-          return !changes?.before.has(node);
-        },
-        afterNodeAdded: (node) => {
-          if(node.nodeType !== Node.ELEMENT_NODE) {
-            return;
-          }
-
-          if(node.nodeName === "SCRIPT" || node.querySelector("script")) {
-            ReloadClient.reload({ via: "<script> added"});
-          }
-
-          for(let template of node.querySelectorAll("template[shadowrootmode]")) {
-            Util.morphShadowRoot(template.parentElement, template, Idiomorph, options);
-            template.remove();
-          }
-        },
-        beforeNodeRemoved: (node) => {
-          // Don’t discard stylesheets inserted via script! (e.g. Web Awesome)
-          // TODO maybe more defensive?
-          if((node?.tagName || "").toLowerCase() === "link") {
-            return false;
-          }
-
-          if(node?.hasAttribute?.(ReloadClient.PRESERVE_ATTR)) {
-            return false;
-          }
-
-          let parent = liveToNew.get(node.parentNode);
-          if(changes && changes.before.has(parent)) {
-            // Only remove as many of these as the source did; the rest were added by page scripts
-            let counts = changes.removed.get(parent);
-            let count = counts?.get(node.nodeName) || 0;
-            if(count === 0) {
-              return false;
-            }
-            counts.set(node.nodeName, count - 1);
-          }
-        },
-        beforeAttributeUpdated: (name, element) => {
-          let newElement = liveToNew.get(element);
-          let attributes = changes?.before.get(newElement);
-          if(attributes instanceof Map) {
-            // Unchanged in the source, so keep what a page script set
-            return (attributes.get(name) ?? null) !== newElement.getAttribute(name);
-          }
-        },
-        beforeNodeMorphed: (fromEl, toEl) => {
-          liveToNew.set(fromEl, toEl);
-
-          if(fromEl.nodeType !== Node.ELEMENT_NODE) {
-            let text = changes?.before.get(toEl);
-            return typeof text !== "string" || text !== toEl.nodeValue;
-          }
-
-          if(fromEl.hasAttribute("inert") || fromEl.hasAttribute(ReloadClient.PRESERVE_ATTR)) {
-            return false;
-          }
-
-          if(fromEl.matches(':is(input,textarea,select):focus')) {
-            return false;
-          }
-
-          if (fromEl.nodeName === "SCRIPT" && toEl.nodeName === "SCRIPT") {
-            if(toEl.innerHTML !== fromEl.innerHTML) {
-              ReloadClient.reload({ via: "<script> modified"});
-            }
-
-            return false;
-          }
-
-          if(Util.isLinkNodeMatch(fromEl, toEl)) {
-            return false;
-          }
-
-          let template = [...toEl.children].find(child => Util.isShadowRootTemplate(child));
-          if(template) {
-            Util.morphShadowRoot(fromEl, template, Idiomorph, options);
-          }
-
-          return true;
-        },
-      },
-    };
-    return options;
-  }
-
-  static isLinkNodeMatch(from, to) {
-    // Issue #18 https://github.com/11ty/eleventy-dev-server/issues/18
-    // Don’t update a <link> if the _11ty searchParam is the only thing that’s different
-    if(from.tagName !== "LINK" || to.tagName !== "LINK") {
-      return false;
-    }
-
-    let fromClone = from.cloneNode();
-    let toClone = to.cloneNode();
-
-    fromClone.removeAttribute("href");
-    toClone.removeAttribute("href");
-
-    // Speed-up trick from morphdom docs
-    // https://dom.spec.whatwg.org/#concept-node-equals
-
-    // if all other attributes besides href match
-    if(!fromClone.isEqualNode(toClone)) {
-      return false;
-    }
-
-    let oldHref = from.getAttribute("href");
-    let newHref = to.getAttribute("href");
-    if(oldHref === null || newHref === null) {
-      return false;
-    }
-
-    // Resolved against this page, since the parsed document may not share its base URL
-    let oldUrl = URL.parse(oldHref, document.baseURI);
-    let newUrl = URL.parse(newHref, document.baseURI);
-    if(!oldUrl || !newUrl) {
-      return false;
-    }
-
-    // The morph would otherwise force href="style.css?_11ty" => href="style.css"
-    let paramName = ReloadClient.CACHE_BUST_PARAM;
-    let isErasing = oldUrl.searchParams.has(paramName) && !newUrl.searchParams.has(paramName);
-    if(!isErasing) {
-      // not a match if _11ty has a new value (not being erased)
-      return false;
-    }
-
-    oldUrl.searchParams.set(paramName, "");
-    newUrl.searchParams.set(paramName, "");
-
-    // is a match if erasing and the rest of the href matches too
-    return oldUrl.toString() === newUrl.toString();
-  }
-
   // https://github.com/patrick-steele-idem/morphdom/issues/178#issuecomment-652562769
   static runScript(source, target) {
     let script = document.createElement('script');
@@ -273,10 +68,11 @@ export class ReloadClient {
   static RECONNECT_INTERVAL = 2000; // ms
   static MAX_RECONNECT_INTERVAL = 5000; // ms, so a restarted server is found quickly without a focus or visibility change
   static EVENT_PREFIXES = ["eleventy.", "buildawesome."];
-  static PRESERVE_ATTR = "data-buildawesome-preserve";
   static BEFORE_RELOAD_TIMEOUT = 1000; // ms
   /** @internal Relative to this script so the `.ba` folder name can change (tests point it at the package). */
   static IDIOMORPH_URL = "./idiomorph.js";
+  /** @internal */
+  static DOM_DIFF_URL = "./dom-diff.js";
 
   static getEventName(type = "") {
     let prefix = ReloadClient.EVENT_PREFIXES.find(prefix => type.startsWith(prefix));
@@ -540,7 +336,10 @@ export class ReloadClient {
       }
 
       try {
-        const { Idiomorph } = await import(ReloadClient.IDIOMORPH_URL);
+        const [{ Idiomorph }, { morphPage }] = await Promise.all([
+          import(ReloadClient.IDIOMORPH_URL),
+          import(ReloadClient.DOM_DIFF_URL),
+        ]);
 
         for (let {url, inputPath, content, previousContent} of domdiffTemplates) {
           // Notable limitation: this won’t re-run script elements or JavaScript page lifecycle events (load/DOMContentLoaded)
@@ -549,10 +348,13 @@ export class ReloadClient {
           let focusState = ReloadClient.captureFocus();
           ReloadClient.releaseFocus();
 
-          // Morphing from a parsed `<html>` (not a string) keeps its attributes in sync and allows an omitted `</html>`
-          let { documentElement } = new DOMParser().parseFromString(content, "text/html");
-          let changes = typeof previousContent === "string" ? Util.getSourceChanges(Idiomorph, previousContent, documentElement) : undefined;
-          Idiomorph.morph(document.documentElement, documentElement, Util.getMorphOptions(Idiomorph, changes));
+          morphPage({
+            Idiomorph,
+            html: content,
+            previousHtml: previousContent,
+            cacheBustParam: ReloadClient.CACHE_BUST_PARAM,
+            onScriptChange: (change) => ReloadClient.reload({ via: `<script> ${change}` }),
+          });
 
           await ReloadClient.restoreFocus(focusState);
           Util.log(`HTML delta applied without page reload.`);

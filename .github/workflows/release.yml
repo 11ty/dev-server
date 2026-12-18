@@ -10,6 +10,8 @@ jobs:
     permissions:
       contents: read
       id-token: write
+    env:
+      NPM_PUBLISH_TAG: ${{ contains(github.event.release.tag_name, '-alpha.') && 'canary' || contains(github.event.release.tag_name, '-beta.') && 'beta' || 'latest' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # 7.0.1
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # 7.2.0
@@ -20,7 +22,8 @@ jobs:
       - run: npm install -g npm@latest
       - run: npm ci
       - run: npm test
-      - if: ${{ github.event.release.tag_name != '' && env.NPM_PUBLISH_TAG != '' }}
+      # The dev server depends on this exact version, so approve it on npm first
+      - if: ${{ github.event.release.tag_name != '' }}
+        run: npm stage publish --workspace=@11ty/dom-diff --provenance --access=public --tag=${{ env.NPM_PUBLISH_TAG }}
+      - if: ${{ github.event.release.tag_name != '' }}
         run: npm stage publish --provenance --access=public --tag=${{ env.NPM_PUBLISH_TAG }}
-        env:
-          NPM_PUBLISH_TAG: ${{ contains(github.event.release.tag_name, '-alpha.') && 'canary' || contains(github.event.release.tag_name, '-beta.') && 'beta' || 'latest' }}

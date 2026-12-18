@@ -271,6 +271,7 @@ test("Injected scripts are served off the main thread", async () => {
     return {
       client: await request(server, "/.ba/reload-client.js"),
       idiomorph: await request(server, "/.ba/idiomorph.js"),
+      domDiff: await request(server, "/.ba/dom-diff.js"),
     };
   });
 
@@ -278,6 +279,9 @@ test("Injected scripts are served off the main thread", async () => {
   assert.equal(threaded.idiomorph.statusCode, 200);
   assert.equal(threaded.client.body, single.client.body);
   assert.equal(threaded.idiomorph.body, single.idiomorph.body);
+  assert.equal(threaded.domDiff.statusCode, 200);
+  assert.ok(threaded.domDiff.body.includes("function morphPage"));
+  assert.equal(threaded.domDiff.body, single.domDiff.body);
 });
 
 // Serial: blocking the main thread would stall other tests in this file running at the same time
@@ -778,21 +782,24 @@ test("Injected scripts and live reload are served under pathPrefix in both modes
     let client = await request(server, "/prefix/.ba/reload-client.js");
     let legacyClient = await request(server, "/.ba/reload-client.js");
     let idiomorph = await request(server, "/prefix/.ba/idiomorph.js");
+    let domDiff = await request(server, "/prefix/.ba/dom-diff.js");
 
     let port = await server.getPort();
     let stream = await openEventStream(`http://localhost:${port}/prefix/.ba/events`);
     let opened = (await stream.next())?.status === "connected";
     stream.close();
 
-    return { page, client, legacyClient, idiomorph, opened };
+    return { page, client, legacyClient, idiomorph, domDiff, opened };
   });
 
-  for(let { page, client, legacyClient, idiomorph, opened } of Object.values(results)) {
+  for(let { page, client, legacyClient, idiomorph, domDiff, opened } of Object.values(results)) {
     assert.ok(page.body.includes(`src="/prefix/.ba/reload-client.js"`));
     assert.equal(client.statusCode, 200);
     assert.ok(client.body.includes("class ReloadClient"));
     assert.equal(legacyClient.statusCode, 200);
     assert.equal(idiomorph.statusCode, 200);
+    assert.equal(domDiff.statusCode, 200);
+    assert.ok(domDiff.body.includes("function morphPage"));
     assert.ok(opened);
   }
 });

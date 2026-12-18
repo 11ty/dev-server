@@ -418,6 +418,10 @@ export default class StaticFiles {
     return require.resolve("idiomorph/dist/idiomorph.esm.js");
   }
 
+  getDomDiffPath() {
+    return require.resolve("@11ty/dom-diff");
+  }
+
   /**
    * @param {String} data
    */
@@ -444,10 +448,10 @@ export default class StaticFiles {
     return this.getServerPath(`${this.options.injectedScriptsFolder}/${filename}`);
   }
 
-  // Returns `reload-client.js`, `idiomorph.js`, or `events` (the live reload stream) for their URLs (with or without `pathPrefix`), otherwise `undefined`.
+  // Returns `reload-client.js`, `idiomorph.js`, `dom-diff.js`, or `events` (the live reload stream) for their URLs (with or without `pathPrefix`), otherwise `undefined`.
   matchInjectedScript(url) {
     let { pathname } = new URL(url, "http://localhost/");
-    for(let filename of ["reload-client.js", "idiomorph.js", "events"]) {
+    for(let filename of ["reload-client.js", "idiomorph.js", "dom-diff.js", "events"]) {
       // Unprefixed paths still work for pages cached with the old script URL
       if(pathname === this.getInjectedScriptPath(filename) || pathname === `/${this.options.injectedScriptsFolder}/${filename}`) {
         return filename;

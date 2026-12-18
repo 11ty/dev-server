@@ -1,0 +1,48 @@
+{
+  "name": "@11ty/dom-diff",
+  "version": "3.0.0-alpha.19",
+  "description": "Updates a live page in place to match new HTML, keeping what page scripts changed.",
+  "type": "module",
+  "main": "dom-diff.js",
+  "types": "types/dom-diff.d.ts",
+  "exports": {
+    ".": {
+      "types": "./types/dom-diff.d.ts",
+      "default": "./dom-diff.js"
+    },
+    "./with-idiomorph": {
+      "types": "./types/with-idiomorph.d.ts",
+      "default": "./with-idiomorph.js"
+    }
+  },
+  "files": [
+    "dom-diff.js",
+    "with-idiomorph.js",
+    "types/"
+  ],
+  "scripts": {
+    "test": "node --test \"test/test*.js\"",
+    "build:types": "tsc -p tsconfig.build.json",
+    "test:types": "tsc -p . && npm run build:types && tsc -p test/types",
+    "prepublishOnly": "npm run build:types"
+  },
+  "license": "MIT",
+  "funding": {
+    "type": "opencollective",
+    "url": "https://opencollective.com/11ty"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
+  "author": "Zach Leatherman (https://zachleat.com/)",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/11ty/dev-server.git",
+    "directory": "packages/dom-diff"
+  },
+  "bugs": "https://github.com/11ty/dev-server/issues",
+  "homepage": "https://github.com/11ty/dev-server/tree/main/packages/dom-diff",
+  "dependencies": {
+    "idiomorph": "^0.8.0"
+  }
+}

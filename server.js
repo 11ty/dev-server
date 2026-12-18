@@ -542,6 +542,11 @@ export default class DevServer {
         res.setHeader("Content-Type", mime.getType("js"));
         return res.end(this.#staticFiles.readFile(this.#staticFiles.getIdiomorphPath()));
       }
+    } else if(injectedScript === "dom-diff.js") {
+      if(this.options.domDiff) {
+        res.setHeader("Content-Type", mime.getType("js"));
+        return res.end(this.#staticFiles.readFile(this.#staticFiles.getDomDiffPath()));
+      }
     }
 
     next();

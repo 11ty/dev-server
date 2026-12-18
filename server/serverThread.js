@@ -156,7 +156,7 @@ class ServerThread {
     return this.#onRequestPatterns.some(({ pattern }) => pattern.exec(fullUrl));
   }
 
-  // Serves the two files injected by the dev server itself. Always local to this thread.
+  // Serves the files injected by the dev server itself. Always local to this thread.
   #serveInjectedScript(req, res) {
     let { liveReload, domDiff } = this.#options;
     let injectedScript = this.#staticFiles.matchInjectedScript(req.url);
@@ -171,6 +171,12 @@ class ServerThread {
       if(domDiff) {
         res.setHeader("Content-Type", mime.getType("js"));
         res.end(this.#staticFiles.readFile(this.#staticFiles.getIdiomorphPath()));
+        return true;
+      }
+    } else if(injectedScript === "dom-diff.js") {
+      if(domDiff) {
+        res.setHeader("Content-Type", mime.getType("js"));
+        res.end(this.#staticFiles.readFile(this.#staticFiles.getDomDiffPath()));
         return true;
       }
     }
