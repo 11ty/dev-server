@@ -1,0 +1,20 @@
+name: Publish @11ty/dom-diff to npm
+on: workflow_dispatch
+permissions: read-all
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    environment: GitHub Publish
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # 7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # 7.2.0
+        with:
+          node-version: "24"
+          registry-url: 'https://registry.npmjs.org'
+          package-manager-cache: false
+      - run: npm ci
+      - run: npm test
+      - run: npm stage publish --workspace=@11ty/dom-diff --provenance --access=public

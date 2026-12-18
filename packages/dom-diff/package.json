@@ -1,6 +1,6 @@
 {
   "name": "@11ty/dom-diff",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "Updates a live page in place to match new HTML, keeping what page scripts changed.",
   "type": "module",
   "main": "dom-diff.js",
