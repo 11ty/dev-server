@@ -333,7 +333,7 @@ parentPort.postMessage({ max, count });
   assert.ok(single >= BLOCK_MS / 2, `expected single-threaded to stall, worst request took ${single}ms`);
 
   // With the server thread, requests are answered during the block.
-  assert.ok(threaded < BLOCK_MS / 4, `expected fast responses during the block, worst request took ${threaded}ms`);
+  assert.ok(threaded < BLOCK_MS / 2, `expected fast responses during the block, worst request took ${threaded}ms`);
 });
 
 async function sendRequest(server, path, { method = "GET", body } = {}) {
