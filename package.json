@@ -32,7 +32,6 @@
     "test:types": "tsc -p . && npm run build:types && tsc -p test/types && npm run test:types --workspaces",
     "prepublishOnly": "npm run build:types",
     "sample": "node cmd.cjs --input=test/stubs",
-    "version": "npm version $npm_new_version --workspaces --no-git-tag-version --no-workspaces-update && npm pkg set \"dependencies.@11ty/dom-diff=$npm_new_version\" && npm install --package-lock-only --ignore-scripts && git add package.json package-lock.json packages/dom-diff/package.json",
     "prepare": "simple-git-hooks"
   },
   "license": "MIT",

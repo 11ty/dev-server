@@ -22,8 +22,5 @@ jobs:
       - run: npm install -g npm@latest
       - run: npm ci
       - run: npm test
-      # The dev server depends on this exact version, so approve it on npm first
       - if: ${{ github.event.release.tag_name != '' }}
-        run: npm stage publish --workspace=@11ty/dom-diff --provenance --access=public --tag=${{ env.NPM_PUBLISH_TAG }}
-      - if: ${{ github.event.release.tag_name != '' }}
-        run: npm stage publish --provenance --access=public --tag=${{ env.NPM_PUBLISH_TAG }}
+        run: ./scripts/release.sh
