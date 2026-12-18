@@ -220,7 +220,7 @@ npm run test
     - _Breaking:_ Live reload only accepts connections from pages on `localhost`, IP addresses, or hostnames in `allowedHosts`
   - _Breaking:_ URLs must match the case of files on disk to match strictest case-sensitive servers (opt out with `caseSensitive: false`)
   - _Breaking:_ Dotfiles (e.g. `.htaccess`) are no longer served, except under `/.well-known/` (opt out with `dotfiles: true`)
-  - _Breaking:_ Symlinks that resolve outside the served directory are no longer served (opt out with `externalSymlinks: true`) (#177)
+  - _Breaking:_ Symlinks that resolve outside the served directory are no longer served (opt out with `externalSymlinks: true`)
   - Emulated passthrough copy skips files that passthrough copy wouldn’t copy (OS junk files like `.DS_Store`, and `dot`/`junk` copy options), via `setPassthroughCopies()` (`setAliases()` is deprecated)
   - `liveReload` accepts `{ include, exclude }` URL patterns to limit live reload to matching pages (#53)
   - Compresses text responses with Brotli or gzip (opt out with `compress: false`) (#162)
