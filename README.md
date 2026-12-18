@@ -232,6 +232,6 @@ npm run test
   - Adds TypeScript types
   - _Breaking:_ Drops support for CLI `--domdiff=false`: use `--no-domdiff` instead.
   - _Breaking:_ Bumps Node.js minimum to 22.15
-  - Uses `chokidar@5` via [`@11ty/chokidar-with-glob-support`](https://www.npmjs.com/package/@11ty/chokidar-with-glob-support) (globs in `watch` are still supported)
+  - Uses `chokidar@6` via [`@11ty/chokidar-with-glob-support`](https://www.npmjs.com/package/@11ty/chokidar-with-glob-support) (globs in `watch` are still supported)
 - `v2.0.0`
   - Bumps Node.js minimum to 18

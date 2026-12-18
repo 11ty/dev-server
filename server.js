@@ -30,7 +30,7 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const debug = createDebug("Eleventy:DevServer");
 
 /** @import { IncomingMessage, ServerResponse } from "node:http" */
-/** @import { WatchOptions, Watcher } from "@11ty/chokidar-with-glob-support" */
+/** @import { WatchOptions, FSWatcher } from "@11ty/chokidar-with-glob-support" */
 
 /**
  * @typedef {(req: IncomingMessage, res: ServerResponse, next: () => unknown) => unknown} Middleware
@@ -83,7 +83,7 @@ const DEFAULT_OPTIONS = {
   /** Options for the dev server’s own watcher. */
   chokidarOptions: /** @type {WatchOptions} */ ({}),
   /** Additional watcher instance whose events also trigger reloads. */
-  chokidar: /** @type {Watcher | undefined} */ (undefined),
+  chokidar: /** @type {FSWatcher | undefined} */ (undefined),
   /** Maps URLs to files outside the served directory. */
   aliases: /** @type {Record<string, string>} */ ({}),
   /** Index file for directory URLs. */
@@ -303,7 +303,7 @@ export default class DevServer {
     this.#staticFiles?.setOptions(this.options);
   }
 
-  /** @param {Watcher} watcher */
+  /** @param {FSWatcher} watcher */
   #addWatcherListeners(watcher) {
     watcher.on("change", (path) => {
       this.logger.log( `File changed: ${path} (skips build)` );
@@ -321,7 +321,7 @@ export default class DevServer {
     });
   }
 
-  /** @returns {Watcher} */
+  /** @returns {FSWatcher} */
   get watcher() {
     if(this.#watcher) {
       return this.#watcher;
