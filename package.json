@@ -62,7 +62,7 @@
   "homepage": "https://github.com/11ty/dev-server/",
   "dependencies": {
     "@11ty/chokidar-with-glob-support": "^3.0.0",
-    "@11ty/dom-diff": "3.0.0-alpha.19",
+    "@11ty/dom-diff": "^1.0.0",
     "@11ty/eleventy-utils": "^3.1.0",
     "@11ty/node-version-check": "^1.0.1",
     "@11ty/recursive-copy": "^5.2.0",
