@@ -1,4 +1,4 @@
-name: Publish Release to npm
+name: Publish @11ty/eleventy-dev-server to npm
 on:
   release:
     types: [published]
