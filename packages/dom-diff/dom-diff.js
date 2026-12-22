@@ -129,7 +129,14 @@ function getSimilarity(a, b) {
 }
 
 // Finds the outermost elements in `parent` without a counterpart in `sourceParent`: equal elements pair up first, then the most similar ones, since a page script may have modified them.
-function findUnpaired(sourceParent, parent, { cacheBustParam, canPair = (source, element) => true }, unpaired = new Set()) {
+/**
+ * @param {Element} sourceParent
+ * @param {Element} parent
+ * @param {{ cacheBustParam?: string, canPair?: (source: Element, element: Element) => boolean, pairs?: Map<Element, Element> }} options
+ * @param {Set<Element>} [unpaired]
+ * @returns {Set<Element>}
+ */
+function findUnpaired(sourceParent, parent, { cacheBustParam, canPair = (source, element) => true, pairs }, unpaired = new Set()) {
   let remaining = new Set(parent.children);
   let byKey = new Map();
   for(let element of remaining) {
@@ -166,7 +173,8 @@ function findUnpaired(sourceParent, parent, { cacheBustParam, canPair = (source,
     }
     if(best) {
       remaining.delete(best);
-      findUnpaired(source, best, { cacheBustParam, canPair }, unpaired);
+      pairs?.set(best, source);
+      findUnpaired(source, best, { cacheBustParam, canPair, pairs }, unpaired);
     }
   }
 
@@ -174,6 +182,207 @@ function findUnpaired(sourceParent, parent, { cacheBustParam, canPair = (source,
     unpaired.add(element);
   }
   return unpaired;
+}
+
+// Idiomorph won’t pair elements whose ids differ and stops looking past the focused element and its ancestors, so everything after them would be replaced or dropped.
+function matchFocusIds(liveRoot, newRoot, pairs) {
+  let renamed = new Map();
+  for(let element = document.activeElement; element && element !== liveRoot; element = element.parentElement) {
+    let id = element.getAttribute("id");
+    let newId = pairs.get(element)?.getAttribute("id");
+    if(!id || id === newId || newRoot.querySelector(`[id="${CSS.escape(id)}"]`)) {
+      continue;
+    }
+    if(newId && document.getElementById(newId)) {
+      continue;
+    }
+    renamed.set(element, id);
+    if(newId) {
+      element.setAttribute("id", newId);
+    } else {
+      element.removeAttribute("id");
+    }
+  }
+  return renamed;
+}
+
+// Idiomorph deletes its pantry without callbacks, so this finds what it would drop that the new page (or a page script) still needs.
+function hasLostContent(pantry, newRoot, keep) {
+  let ids = new Set([...newRoot.querySelectorAll("[id]")].map(element => element.getAttribute("id")));
+  return [...pantry.querySelectorAll("*")].some(element => ids.has(element.getAttribute("id")) || keep(element));
+}
+
+// Returns a `:nth-of-type` path from the nearest ancestor-or-self with an `id` (or from `<html>`).
+function getFocusPath(element) {
+  let steps = [];
+  let node = element;
+  while(node && node !== document.documentElement && !node.id) {
+    let parent = node.parentElement;
+    if(!parent) {
+      return;
+    }
+    let index = [...parent.children].filter(child => child.tagName === node.tagName).indexOf(node) + 1;
+    steps.unshift(`${node.tagName.toLowerCase()}:nth-of-type(${index})`);
+    node = parent;
+  }
+  if(!node) {
+    return;
+  }
+  return { id: node.id || undefined, selector: steps.join(" > ") || undefined };
+}
+
+function findByFocusPath({ id, selector }) {
+  let root = id ? document.getElementById(id) : document.documentElement;
+  if(!root || !selector) {
+    return root;
+  }
+  return root.querySelector(`:scope > ${selector}`);
+}
+
+function isTextControl(element) {
+  return ["INPUT", "TEXTAREA"].includes(element?.tagName);
+}
+
+function isFocusLost() {
+  return !document.activeElement || document.activeElement === document.body;
+}
+
+function focusElement(element) {
+  try {
+    element.focus({ preventScroll: true });
+  } catch(e) {
+    // Custom elements may throw before their first render (e.g. Web Awesome’s `focus()` uses a not-yet-rendered input)
+  }
+}
+
+// Records what has focus so it can be restored after the morph replaces it.
+function captureFocus() {
+  let element = /** @type {any} */ (document.activeElement);
+  if(!element || element === document.body) {
+    return;
+  }
+
+  /** @type {Record<string, any>} */
+  let state = {
+    element,
+    tagName: element.tagName,
+    path: getFocusPath(element),
+    // Survives the structural changes that make the morph replace an element
+    tagIndex: [...document.getElementsByTagName(element.localName)].indexOf(element),
+    // Inner shadow DOM nodes have no path; only the host is found again
+    shadowElement: element.shadowRoot?.activeElement || undefined,
+  };
+
+  if(isTextControl(element) && typeof element.selectionStart === "number") {
+    let { selectionStart, selectionEnd, selectionDirection } = element;
+    state.selection = { selectionStart, selectionEnd, selectionDirection };
+  } else if(element.isContentEditable) {
+    let selection = document.getSelection();
+    let range = selection?.rangeCount ? selection.getRangeAt(0) : undefined;
+    if(range && element.contains(range.startContainer) && element.contains(range.endContainer)) {
+      let { startContainer, startOffset, endContainer, endOffset } = range;
+      state.range = { startContainer, startOffset, endContainer, endOffset };
+    }
+  }
+
+  return state;
+}
+
+// Idiomorph matches nothing past an unmatched ancestor of the focused element, so later siblings kept in the source would be dropped; a focused text control stays, since the morph leaves it alone.
+function releaseFocus() {
+  let element = /** @type {HTMLElement | null} */ (document.activeElement);
+  if(element && element !== document.body && !element.matches(":is(input,textarea,select)")) {
+    element.blur();
+  }
+}
+
+function restoreCaret(state, target) {
+  if(state.selection && isTextControl(target)) {
+    let { selectionStart, selectionEnd, selectionDirection } = state.selection;
+    try {
+      target.setSelectionRange(selectionStart, selectionEnd, selectionDirection);
+    } catch(e) {
+      // Some input types don’t support selection
+    }
+  } else if(state.range && target === state.element) {
+    let { startContainer, startOffset, endContainer, endOffset } = state.range;
+    if(target.contains(startContainer) && target.contains(endContainer)) {
+      let clamp = (node, offset) => Math.min(offset, node.nodeType === Node.TEXT_NODE ? node.length : node.childNodes.length);
+      document.getSelection()?.setBaseAndExtent(startContainer, clamp(startContainer, startOffset), endContainer, clamp(endContainer, endOffset));
+    }
+  }
+}
+
+// Refocuses the recorded element (or its same-tag replacement) unless something else has focus now.
+async function restoreFocus(state) {
+  if(!state || !isFocusLost()) {
+    return;
+  }
+
+  let target = state.element;
+  if(!target.isConnected) {
+    target = state.path ? findByFocusPath(state.path) : undefined;
+    if(target?.tagName !== state.tagName) {
+      target = document.getElementsByTagName(state.element.localName)[state.tagIndex];
+    }
+    if(target?.tagName !== state.tagName) {
+      return;
+    }
+  }
+
+  let focusTarget = target === state.element && state.shadowElement?.isConnected ? state.shadowElement : target;
+  focusElement(focusTarget);
+
+  // A replaced custom element may need to render before it can take focus
+  if(isFocusLost() && globalThis.customElements?.get(target.localName)) {
+    await (target.updateComplete || new Promise(resolve => setTimeout(resolve)));
+    if(!isFocusLost() || !target.isConnected) {
+      return;
+    }
+    focusElement(focusTarget);
+  }
+
+  restoreCaret(state, target);
+}
+
+/**
+ * Fires `buildawesome:beforereload` so page scripts can prepare for an update, and waits for the promises they pass to `waitUntil`.
+ *
+ * @param {object} [options]
+ * @param {string} [options.buildId]
+ * @param {number} [options.timeout] Most milliseconds to wait.
+ * @returns {Promise<void>}
+ */
+export async function dispatchBeforeReload({ buildId, timeout = 1000 } = {}) {
+  /** @type {unknown[]} */
+  let promises = [];
+  document.dispatchEvent(new CustomEvent("buildawesome:beforereload", {
+    detail: {
+      buildId,
+      waitUntil: (promise) => promises.push(promise),
+    },
+  }));
+
+  if(promises.length > 0) {
+    let timer;
+    await Promise.race([
+      Promise.allSettled(promises),
+      new Promise(resolve => timer = setTimeout(resolve, timeout)),
+    ]);
+    clearTimeout(timer);
+  }
+}
+
+/**
+ * Fires `buildawesome:reload` after a rebuild.
+ *
+ * @param {object} options
+ * @param {string} [options.buildId]
+ * @param {boolean} options.changed Whether the rebuild changed this page.
+ * @returns {void}
+ */
+export function dispatchReload({ buildId, changed }) {
+  document.dispatchEvent(new CustomEvent("buildawesome:reload", { detail: { buildId, changed } }));
 }
 
 // With `changes` (from `getSourceChanges`), only source changes are applied, keeping what page scripts changed.
@@ -290,7 +499,7 @@ function getMorphOptions({ Idiomorph, changes, scriptAdded, isPreserved, onScrip
  * @param {(node: Node) => boolean} [options.isPreserved] Whether to leave a node alone, in addition to `data-buildawesome-preserve` (also called with elements in `html`, to pair them up).
  * @param {(change: "added" | "modified") => void} [options.onScriptChange] Called for each `<script>` change, since scripts don’t run again.
  * @param {string} [options.cacheBustParam] Query param on live stylesheet URLs to keep when it’s the only difference.
- * @returns {void}
+ * @returns {Promise<boolean>} Resolves once focus is restored: `false` when Idiomorph dropped content it couldn’t place, so the caller should reload the page. The page itself is updated before this returns.
  */
 export function morphPage({ Idiomorph, html, previousHtml, isPreserved, onScriptChange, cacheBustParam }) {
   let parse = (content) => new DOMParser().parseFromString(content, "text/html").documentElement;
@@ -300,7 +509,8 @@ export function morphPage({ Idiomorph, html, previousHtml, isPreserved, onScript
   let newRoot = parse(html);
   let liveRoot = document.documentElement;
   let canPair = (source, element) => isNodePreserved(source) === isNodePreserved(element);
-  let separate = [...findUnpaired(newRoot, liveRoot, { cacheBustParam, canPair })].filter(isNodePreserved);
+  let pairs = new Map();
+  let separate = [...findUnpaired(newRoot, liveRoot, { cacheBustParam, canPair, pairs })].filter(isNodePreserved);
 
   let changes;
   let scriptAdded = new Set();
@@ -311,14 +521,36 @@ export function morphPage({ Idiomorph, html, previousHtml, isPreserved, onScript
   }
 
   let options = getMorphOptions({ Idiomorph, changes, scriptAdded, isPreserved: isNodePreserved, onScriptChange, cacheBustParam });
+  let isLost = false;
+  let rootChildren = new Set(liveRoot.children);
+  options.callbacks.afterNodeMorphed = (node) => {
+    // Runs before Idiomorph removes its pantry, the hidden `<div>` it appended to the root
+    if(node === liveRoot) {
+      let pantry = [...liveRoot.children].find(child => !rootChildren.has(child) && child.localName === "div" && child.hasAttribute("hidden"));
+      isLost = Boolean(pantry && hasLostContent(pantry, newRoot, (element) => scriptAdded.has(element) || isNodePreserved(element)));
+    }
+  };
+
   let temporaryIds = [...new Set([...separate, ...scriptAdded])].filter(element => !element.hasAttribute("id"));
+  let focusState = captureFocus();
+  let renamed = matchFocusIds(liveRoot, newRoot, pairs);
+  releaseFocus();
+  let isMorphed = false;
   try {
     // Idiomorph pairs elements without an `id` by position, so these would be overwritten by a sibling’s update
     temporaryIds.forEach((element, index) => element.setAttribute("id", `dom-diff-temporary-${index}`));
     Idiomorph.morph(liveRoot, newRoot, options);
+    isMorphed = true;
   } finally {
     for(let element of temporaryIds) {
       element.removeAttribute("id");
     }
+    if(!isMorphed) {
+      for(let [element, id] of renamed) {
+        element.setAttribute("id", id);
+      }
+      restoreFocus(focusState);
+    }
   }
+  return restoreFocus(focusState).then(() => !isLost);
 }

@@ -1,6 +1,6 @@
 import { Idiomorph } from "idiomorph";
-import { morphPage } from "@11ty/dom-diff";
-import { morphPage as morphPageBundled } from "@11ty/dom-diff/with-idiomorph";
+import { morphPage, dispatchBeforeReload, dispatchReload } from "@11ty/dom-diff";
+import { morphPage as morphPageBundled, dispatchBeforeReload as dispatchBeforeReloadBundled } from "@11ty/dom-diff/with-idiomorph";
 
 let options = {
   html: "<!doctype html>",
@@ -10,7 +10,7 @@ let options = {
   cacheBustParam: "_bust",
 };
 
-morphPage({ Idiomorph, ...options });
+let isComplete: Promise<boolean> = morphPage({ Idiomorph, ...options });
 morphPage({ Idiomorph, html: "" });
 morphPageBundled(options);
 morphPageBundled({ html: "" });
@@ -19,3 +19,10 @@ morphPageBundled({ html: "" });
 morphPage({ html: "" });
 // @ts-expect-error missing `html`
 morphPageBundled({});
+
+let waited: Promise<void> = dispatchBeforeReload({ buildId: "b1", timeout: 500 });
+dispatchBeforeReload();
+dispatchBeforeReloadBundled({});
+dispatchReload({ buildId: "b1", changed: true });
+// @ts-expect-error missing `changed`
+dispatchReload({ buildId: "b1" });

@@ -82,3 +82,11 @@ test("Client: in-place updates keep the siblings after a focused element whose p
   assert.equal(doc.querySelector("h1").id, "two");
   assert.equal(doc.querySelector("main > div > p")?.textContent, "Body");
 });
+
+test("Client: in-place updates reload the page when the morph drops content", async () => {
+  load(`<!doctype html><body><div inert></div><section><p id="note">Body</p></section></body>`);
+  assert.deepEqual(await morph(`<!doctype html><body><div inert><p id="note">Body</p></div></body>`), ["domdiff dropped content"]);
+
+  load(`<!doctype html><body><section><p id="note">Body</p></section></body>`);
+  assert.deepEqual(await morph(`<!doctype html><body><div><p id="note">Body</p></div></body>`), []);
+});

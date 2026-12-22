@@ -1,7 +1,7 @@
 import test, { afterEach } from "node:test";
 import assert from "node:assert/strict";
 import { Window } from "happy-dom";
-import { morphPage } from "../with-idiomorph.js";
+import { morphPage, dispatchBeforeReload, dispatchReload } from "../with-idiomorph.js";
 
 const GLOBALS = ["window", "document", "DOMParser", "Node", "NodeFilter", "Element", "Document", "CSS", "customElements", "CustomEvent"];
 
@@ -450,4 +450,155 @@ test("Script-added: nested body edits keep inserted elements", () => {
   }, html("b"));
 
   assert.deepEqual([...doc.querySelectorAll("section")].map(node => node.textContent), ["Contents", "One", "b"]);
+});
+
+const focusPage = (heading, attributes = "") => `<!doctype html><html><body><main>${heading.replace(">", `${attributes}>`)}<div class="body"><h2 id="x">X</h2><p>text</p></div><ul><li>after</li></ul></main></body></html>`;
+
+test("Focus: an id change on the focused element keeps its later siblings, with and without the served HTML", async () => {
+  for(let withPrevious of [true, false]) {
+    let doc = load(focusPage(`<h1 id="a">A</h1>`, ` tabindex="0"`));
+    let h1 = doc.querySelector("h1");
+    h1.focus();
+    let isComplete = await morphPage({ html: focusPage(`<h1 id="b">B</h1>`), previousHtml: withPrevious ? focusPage(`<h1 id="a">A</h1>`) : undefined });
+
+    let main = doc.querySelector("main");
+    assert.equal(isComplete, true);
+    assert.equal(main.querySelector(".body p")?.textContent, "text", `withPrevious: ${withPrevious}`);
+    assert.equal(main.querySelector(".body h2#x")?.textContent, "X");
+    assert.equal(main.querySelector("ul li")?.textContent, "after");
+    assert.deepEqual([...main.children].map(child => child.localName), ["h1", "div", "ul"]);
+    assert.equal(main.querySelector("h1"), h1);
+    assert.equal(h1.textContent, "B");
+    assert.equal(h1.id, "b");
+    assert.equal(doc.activeElement, h1);
+  }
+});
+
+test("Focus: refocuses a replacement found by its order among same-tag elements", async () => {
+  let doc = load(`<!doctype html><body><div><button>One</button></div></body>`);
+  doc.querySelector("button").focus();
+  await morphPage({ html: `<!doctype html><body><section><button>One</button></section></body>` });
+
+  assert.equal(doc.activeElement, doc.querySelector("section button"));
+});
+
+test("Focus: skips a replacement with a different tag", async () => {
+  let doc = load(`<!doctype html><body><div><button>One</button></div></body>`);
+  doc.querySelector("button").focus();
+  await morphPage({ html: `<!doctype html><body><div><a href="/">One</a></div></body>` });
+
+  assert.equal(doc.activeElement, doc.body);
+});
+
+test("Focus: leaves focus a page script moved during the update", async () => {
+  let doc = load(`<!doctype html><body><button>One</button></body>`);
+  doc.defaultView.customElements.define("focus-grabber", class extends doc.defaultView.HTMLElement {
+    connectedCallback() {
+      this.tabIndex = 0;
+      this.focus();
+    }
+  });
+  doc.querySelector("button").focus();
+  await morphPage({ html: `<!doctype html><body><button>One</button><focus-grabber></focus-grabber></body>` });
+
+  assert.equal(doc.activeElement, doc.querySelector("focus-grabber"));
+});
+
+test("Focus: restores the caret in a replaced text input", async () => {
+  let doc = load(`<!doctype html><body><div><input value="Hello world"></div></body>`);
+  let input = doc.querySelector("input");
+  input.focus();
+  input.setSelectionRange(2, 5, "backward");
+  await morphPage({ html: `<!doctype html><body><section><input value="Hello world"></section></body>` });
+
+  let replacement = doc.querySelector("section input");
+  assert.equal(doc.activeElement, replacement);
+  assert.deepEqual([replacement.selectionStart, replacement.selectionEnd, replacement.selectionDirection], [2, 5, "backward"]);
+});
+
+test("Focus: restores the caret in a `contenteditable` element", async () => {
+  let doc = load(`<!doctype html><body><div contenteditable="true">Hello world</div><p>Before</p></body>`);
+  let editable = doc.querySelector("div");
+  editable.focus();
+  doc.getSelection().setBaseAndExtent(editable.firstChild, 2, editable.firstChild, 5);
+  await morphPage({ html: `<!doctype html><body><div contenteditable="true">Hello world</div><p>After</p></body>` });
+
+  let range = doc.getSelection().getRangeAt(0);
+  assert.equal(doc.activeElement, editable);
+  assert.deepEqual([range.startContainer, range.startOffset, range.endOffset], [editable.firstChild, 2, 5]);
+});
+
+test("Focus: waits for a replaced custom element to render", async () => {
+  let doc = load(`<!doctype html><body><div><x-switch tabindex="0"></x-switch></div></body>`);
+  let { HTMLElement } = doc.defaultView;
+  doc.defaultView.customElements.define("x-switch", class extends HTMLElement {
+    rendered = false;
+    updateComplete = Promise.resolve().then(() => { this.rendered = true; });
+    // Like Web Awesome, `focus()` throws until the first render
+    focus(options) {
+      if(!this.rendered) {
+        throw new TypeError("Not rendered");
+      }
+      super.focus(options);
+    }
+  });
+  doc.querySelector("x-switch").rendered = true;
+  doc.querySelector("x-switch").focus();
+  await morphPage({ html: `<!doctype html><body><section><x-switch tabindex="0"></x-switch></section></body>` });
+
+  assert.equal(doc.activeElement, doc.querySelector("section x-switch"));
+});
+
+test("Events: `dispatchBeforeReload` waits for every `waitUntil` promise, including rejected ones", async () => {
+  load(`<!doctype html><body></body>`);
+  let settled = [];
+  let details = [];
+  document.addEventListener("buildawesome:beforereload", (e) => {
+    details.push(Object.keys(e.detail));
+    e.detail.waitUntil(new Promise(resolve => setTimeout(() => resolve(settled.push("slow")), 20)));
+    e.detail.waitUntil(Promise.reject(new Error("Failed")));
+    e.detail.waitUntil(Promise.resolve().then(() => settled.push("fast")));
+  });
+  await dispatchBeforeReload({ buildId: "b1" });
+
+  assert.deepEqual(details, [["buildId", "waitUntil"]]);
+  assert.deepEqual(settled.sort(), ["fast", "slow"]);
+});
+
+test("Events: `dispatchBeforeReload` stops waiting after the timeout", async () => {
+  load(`<!doctype html><body></body>`);
+  document.addEventListener("buildawesome:beforereload", (e) => e.detail.waitUntil(new Promise(() => {})));
+  let start = Date.now();
+  await dispatchBeforeReload({ buildId: "b1", timeout: 30 });
+
+  assert.ok(Date.now() - start < 1000);
+});
+
+test("Events: `dispatchBeforeReload` doesn’t wait without listeners", async () => {
+  load(`<!doctype html><body></body>`);
+  let isDone = false;
+  let done = dispatchBeforeReload({ buildId: "b1", timeout: 10000 }).then(() => isDone = true);
+  await Promise.resolve();
+  await Promise.resolve();
+
+  assert.equal(isDone, true);
+  await done;
+});
+
+test("Events: `dispatchReload` sends `buildId` and `changed`", () => {
+  load(`<!doctype html><body></body>`);
+  let details = [];
+  document.addEventListener("buildawesome:reload", (e) => details.push(e.detail));
+  dispatchReload({ buildId: "b1", changed: false });
+
+  assert.deepEqual(details, [{ buildId: "b1", changed: false }]);
+});
+
+test("Morph: reports content Idiomorph drops so the caller can reload", async () => {
+  load(`<!doctype html><body><div inert></div><section><p id="note">Body</p></section></body>`);
+  assert.equal(await morphPage({ html: `<!doctype html><body><div inert><p id="note">Body</p></div></body>` }), false);
+  assert.equal(document.querySelector("[hidden]"), null);
+
+  load(`<!doctype html><body><section><p id="note">Body</p></section></body>`);
+  assert.equal(await morphPage({ html: `<!doctype html><body><div><p id="note">Body</p></div></body>` }), true);
 });
