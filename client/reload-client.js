@@ -94,10 +94,26 @@ export class ReloadClient {
     return url.toString();
   }
 
+  /** @type {{ via?: string } | undefined} A full reload a page script blocked, tried again at the next rebuild. */
+  static blockedReload;
+
   static reload(options = {}) {
     if(!this.RELOAD_ENABLED) {
       return false;
     }
+
+    // Lets page scripts block it with `preventDefault()`, e.g. for unsaved edits
+    let isAllowed = document.dispatchEvent(new CustomEvent("buildawesome:beforefullreload", {
+      cancelable: true,
+      detail: { via: options.via },
+    }));
+    if(!isAllowed) {
+      this.blockedReload = options;
+      Util.log(`Full page reload blocked by a page script (via: ${options.via})`);
+      return false;
+    }
+
+    this.blockedReload = undefined;
     Util.fullPageReload(options);
     return true;
   }
@@ -351,6 +367,10 @@ export class ReloadClient {
     let redirect = (build?.redirects || []).find(({ from }) => from === document.location.pathname);
     if(redirect) {
       document.location.assign(redirect.to);
+      return;
+    }
+
+    if(ReloadClient.blockedReload && ReloadClient.reload(ReloadClient.blockedReload)) {
       return;
     }
 

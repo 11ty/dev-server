@@ -1,7 +1,7 @@
 import test, { afterEach } from "node:test";
 import assert from "node:assert/strict";
 import { Window } from "happy-dom";
-import { morphPage, dispatchBeforeReload, dispatchReload } from "../with-idiomorph.js";
+import { morphPage, dispatchBeforeReload, dispatchReload, dispatchBeforeFullReload } from "../with-idiomorph.js";
 
 const GLOBALS = ["window", "document", "DOMParser", "Node", "NodeFilter", "Element", "Document", "CSS", "customElements", "CustomEvent"];
 
@@ -592,6 +592,19 @@ test("Events: `dispatchReload` sends `buildId` and `changed`", () => {
   dispatchReload({ buildId: "b1", changed: false });
 
   assert.deepEqual(details, [{ buildId: "b1", changed: false }]);
+});
+
+test("Events: `dispatchBeforeFullReload` returns `false` when a page script blocks the reload", () => {
+  load(`<!doctype html><body></body>`);
+  assert.equal(dispatchBeforeFullReload({ via: "css" }), true);
+
+  let details = [];
+  document.addEventListener("buildawesome:beforefullreload", (e) => {
+    details.push(e.detail);
+    e.preventDefault();
+  });
+  assert.equal(dispatchBeforeFullReload({ via: "css" }), false);
+  assert.deepEqual(details, [{ via: "css" }]);
 });
 
 test("Morph: reports content Idiomorph drops so the caller can reload", async () => {

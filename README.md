@@ -190,10 +190,12 @@ The injected client is available as `window.BuildAwesomeReload` (alias `window.E
 
 - `buildawesome:reload` after every rebuild (including in-place updates), with `detail: { buildId, changed }`. `changed` is `false` when the rebuild didn’t touch the current page.
 - `buildawesome:beforereload` before the current page is updated in place (not for CSS-only builds, full reloads, or unchanged pages), with `detail: { buildId, waitUntil(promise) }`. The update waits for promises passed to `waitUntil`, up to 1000ms.
+- `buildawesome:beforefullreload` before a full page reload, with `detail: { via }`. Call `preventDefault()` to block it (for example, for unsaved edits or changed form controls); the client tries it again at the next rebuild.
 
 ```js
 document.addEventListener("buildawesome:reload", (e) => console.log(e.detail.buildId, e.detail.changed));
 document.addEventListener("buildawesome:beforereload", (e) => e.detail.waitUntil(saveState()));
+document.addEventListener("buildawesome:beforefullreload", (e) => hasUnsavedEdits() && e.preventDefault());
 ```
 
 In-place updates only apply what changed in the HTML since the page was served, so attributes, text, and elements changed by page scripts are kept.

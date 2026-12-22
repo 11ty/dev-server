@@ -1,7 +1,7 @@
 import { Idiomorph } from "idiomorph";
 import { morphPage as morph } from "./dom-diff.js";
 
-export { dispatchBeforeReload, dispatchReload } from "./dom-diff.js";
+export { dispatchBeforeReload, dispatchReload, dispatchBeforeFullReload } from "./dom-diff.js";
 
 /**
  * `morphPage` for bundlers, with Idiomorph included.

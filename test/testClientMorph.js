@@ -90,3 +90,43 @@ test("Client: in-place updates reload the page when the morph drops content", as
   load(`<!doctype html><body><section><p id="note">Body</p></section></body>`);
   assert.deepEqual(await morph(`<!doctype html><body><div><p id="note">Body</p></div></body>`), []);
 });
+
+// Records full reloads instead of navigating.
+function stubNavigation() {
+  let navigations = [];
+  globalThis.location = globalThis.window.location;
+  globalThis.navigation = globalThis.window.navigation = { navigate: (url) => navigations.push(url) };
+  return navigations;
+}
+
+test("Client: a page script can block a full reload, which is tried again at the next rebuild", async () => {
+  let doc = load(`<!doctype html><body></body>`);
+  let navigations = stubNavigation();
+  let details = [];
+  let block = (e) => {
+    details.push(e.detail);
+    e.preventDefault();
+  };
+  doc.addEventListener("buildawesome:beforefullreload", block);
+
+  try {
+    assert.equal(ReloadClient.reload({ via: "css" }), false);
+    assert.deepEqual(details, [{ via: "css" }]);
+    assert.deepEqual(navigations, []);
+
+    // Still blocked: the rebuild goes on as usual
+    let client = new ReloadClient();
+    await client.onreload({ subtype: "default", files: [], build: { outputs: true, templates: [], passthrough: [] }, buildId: "b2" });
+    assert.deepEqual(navigations, []);
+    assert.deepEqual(ReloadClient.blockedReload, { via: "css" });
+
+    doc.removeEventListener("buildawesome:beforefullreload", block);
+    await client.onreload({ subtype: "default", files: [], build: { outputs: true, templates: [], passthrough: [] }, buildId: "b3" });
+    assert.equal(navigations.length, 1);
+    assert.equal(ReloadClient.blockedReload, undefined);
+  } finally {
+    ReloadClient.blockedReload = undefined;
+    delete globalThis.navigation;
+    delete globalThis.location;
+  }
+});

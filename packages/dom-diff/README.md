@@ -21,13 +21,18 @@ The page is updated before `morphPage` returns. Its promise resolves once focus 
 Fire the same events as the Build Awesome dev server around an update:
 
 ```js
-import { dispatchBeforeReload, dispatchReload } from "@11ty/dom-diff/with-idiomorph";
+import { dispatchBeforeReload, dispatchReload, dispatchBeforeFullReload } from "@11ty/dom-diff/with-idiomorph";
 
 // `buildawesome:beforereload` with `detail: { buildId, waitUntil(promise) }`, waiting for the promises (1000 ms at most)
 await dispatchBeforeReload({ buildId, timeout: 1000 });
 
 // `buildawesome:reload` with `detail: { buildId, changed }`
 dispatchReload({ buildId, changed: true });
+
+// `buildawesome:beforefullreload` with `detail: { via }`; `false` when a page script blocked it with `preventDefault()`
+if(dispatchBeforeFullReload({ via: "dropped content" })) {
+  location.reload();
+}
 ```
 
 Import from `@11ty/dom-diff` to pass in your own `Idiomorph`.

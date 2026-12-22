@@ -1,5 +1,5 @@
 import { Idiomorph } from "idiomorph";
-import { morphPage, dispatchBeforeReload, dispatchReload } from "@11ty/dom-diff";
+import { morphPage, dispatchBeforeReload, dispatchReload, dispatchBeforeFullReload } from "@11ty/dom-diff";
 import { morphPage as morphPageBundled, dispatchBeforeReload as dispatchBeforeReloadBundled } from "@11ty/dom-diff/with-idiomorph";
 
 let options = {
@@ -26,3 +26,5 @@ dispatchBeforeReloadBundled({});
 dispatchReload({ buildId: "b1", changed: true });
 // @ts-expect-error missing `changed`
 dispatchReload({ buildId: "b1" });
+let isAllowed: boolean = dispatchBeforeFullReload({ via: "css" });
+dispatchBeforeFullReload();

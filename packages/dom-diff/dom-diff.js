@@ -385,6 +385,17 @@ export function dispatchReload({ buildId, changed }) {
   document.dispatchEvent(new CustomEvent("buildawesome:reload", { detail: { buildId, changed } }));
 }
 
+/**
+ * Fires the cancelable `buildawesome:beforefullreload`, so page scripts can block a full reload (e.g. for unsaved edits) with `preventDefault()`.
+ *
+ * @param {object} [options]
+ * @param {string} [options.via] Why the page would reload.
+ * @returns {boolean} Whether the reload may go ahead.
+ */
+export function dispatchBeforeFullReload({ via } = {}) {
+  return document.dispatchEvent(new CustomEvent("buildawesome:beforefullreload", { cancelable: true, detail: { via } }));
+}
+
 // With `changes` (from `getSourceChanges`), only source changes are applied, keeping what page scripts changed.
 function getMorphOptions({ Idiomorph, changes, scriptAdded, isPreserved, onScriptChange, cacheBustParam }) {
   let liveToNew = new WeakMap();
